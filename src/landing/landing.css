@@ -1,0 +1,320 @@
+.landing {
+  position: relative;
+  box-sizing: border-box;
+  background: var(--color-info-bg, #0D1424);
+  color: var(--color-text, #E8E4DA);
+  font-family: var(--font-body, "Pretendard Variable", Pretendard, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif);
+  font-size: 16px;
+  line-height: 1.7;
+  text-align: left;
+  padding: 0 var(--edge-x, 16px) 64px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.landing *,
+.landing *::before,
+.landing *::after {
+  box-sizing: border-box;
+}
+
+/* 3D 장면과 이어지는 이음매 */
+.landing::before {
+  content: "";
+  display: block;
+  height: 120px;
+  margin: 0 calc(-1 * var(--edge-x, 16px));
+  background: linear-gradient(to bottom, var(--color-bg, #070B14), var(--color-info-bg, #0D1424));
+}
+
+.landing__inner {
+  max-width: 34em;
+  margin: 0;
+}
+
+.landing__section {
+  padding-top: 56px;
+}
+
+.landing__section:first-child {
+  padding-top: 0;
+}
+
+/* 관람 정보 표: 행 머리(항목)는 왼쪽 정렬 */
+.landing__table .landing__term {
+  text-align: left;
+  padding-inline: 0 24px;
+  font-weight: 600;
+  color: var(--color-sub, #9AA3B5);
+  white-space: nowrap;
+}
+
+.landing__title {
+  margin: 0 0 20px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text, #E8E4DA);
+}
+
+.landing p {
+  margin: 0 0 12px;
+}
+
+/* 설명 목록 */
+.landing__item {
+  padding: 20px 0;
+  border-top: 1px solid var(--color-line, #26304A);
+}
+
+.landing__item:last-child {
+  border-bottom: 1px solid var(--color-line, #26304A);
+}
+
+.landing__item-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.landing__item p {
+  margin: 0;
+}
+
+/* 표 */
+.landing__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.landing__table th,
+.landing__table td {
+  padding: 12px 12px 12px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-line, #26304A);
+}
+
+.landing__table th {
+  font-weight: 600;
+  color: var(--color-sub, #9AA3B5);
+  text-align: center;
+  padding-inline: 6px;
+  border-bottom-color: var(--color-line, #26304A);
+}
+
+.landing__date,
+.landing__time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.landing__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.landing p.landing__note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-sub, #9AA3B5);
+}
+
+@media (max-width: 559px) {
+  .landing__table--program,
+  .landing__table--program tbody,
+  .landing__table--program td {
+    display: block;
+    width: 100%;
+  }
+
+  .landing__table--program thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .landing__table--program tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "date time" "program program";
+    gap: 2px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-line, #26304A);
+  }
+
+  .landing__table--program td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .landing__table--program .landing__date {
+    grid-area: date;
+  }
+
+  .landing__table--program .landing__time {
+    grid-area: time;
+  }
+
+  .landing__table--program .landing__prog {
+    grid-area: program;
+  }
+
+}
+
+/* 관람 정보 */
+/* 휴대폰에서도 세로로 쌓지 않고 내용 너비만큼 가로로 나열, 넘치면 다음 줄 */
+.landing__dl {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+}
+
+.landing__dl-row {
+  flex: 0 1 auto;
+  max-width: 22em;
+}
+
+.landing__dl dt {
+  margin: 0 0 2px;
+  font-weight: 600;
+  color: var(--color-sub, #9AA3B5);
+}
+
+.landing__dl dd {
+  margin: 0;
+}
+
+/* 링크 */
+.landing__link {
+  color: var(--color-link, #8FC7FF);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 600;
+}
+
+.landing p.landing__visit {
+  margin: 16px 0 0;
+}
+
+.landing__sublink {
+  color: var(--color-sub, #9AA3B5);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.landing a:focus-visible {
+  outline: 2px solid var(--color-link, #8FC7FF);
+  outline-offset: 3px;
+}
+
+/* 푸터 */
+.landing__footer {
+  margin-top: 72px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-line, #26304A);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-sub, #9AA3B5);
+}
+
+.landing__footer p {
+  margin: 0 0 8px;
+}
+
+/* 등장 효과 */
+.landing--motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.landing--motion [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+  transition: opacity 250ms ease-out, transform 250ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing--motion [data-reveal],
+  .landing--motion [data-reveal].is-visible {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* 가로 배치: 내용 너비만큼 옆으로 나열하고 넘치면 다음 줄로 (화면 폭을 채우지 않음) */
+@media (min-width: 560px) {
+  .landing__table { width: auto; }
+  .landing__table th,
+  .landing__table td { padding-right: 32px; }
+}
+
+@media (min-width: 768px) {
+  .landing__inner { max-width: none; }
+  .landing__dl { gap: 16px 0; }
+  .landing__dl-row { padding: 0 24px; border-right: 1px solid var(--color-line, #26304A); }
+  .landing__dl-row:first-child { padding-left: 0; }
+  .landing__dl-row:last-child { border-right: 0; padding-right: 0; }
+  .landing__footer { display: flex; flex-wrap: wrap; gap: 8px 32px; }
+  .landing__footer > * { flex: 0 1 auto; max-width: 25em; }
+}
+
+@media (min-width: 1024px) {
+
+  .landing {
+    font-size: 17px;
+  }
+
+  .landing__title {
+    font-size: 28px;
+  }
+
+  .landing__item-title {
+    font-size: 17px;
+  }
+
+  .landing__table {
+    font-size: 15px;
+  }
+
+  .landing__note,
+  .landing__footer {
+    font-size: 13px;
+  }
+}
+
+/* PC: 공연 표 / 관람 정보 / 고지·출처 세 묶음을 나란히 */
+@media (min-width: 1100px) {
+  .landing__inner { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 40px; }
+  /* 같은 위계의 두 묶음은 제목 높이를 맞춤 */
+  .landing__inner > .landing__section,
+  .landing__inner > .landing__section:first-child { flex: 0 1 auto; padding-top: 0; }
+  .landing__dl { gap: 12px 24px; }
+  .landing__dl-row,
+  .landing__dl-row:first-child,
+  .landing__dl-row:last-child { padding: 0; border-right: 0; }
+  .landing__footer { flex: 0 1 17em; display: block; margin-top: 0; padding-top: 0; border-top: 0; }
+  .landing__footer > * { max-width: none; margin-bottom: 12px; }
+}
+
+@media (min-width: 560px) and (max-width: 1023px) {
+  .landing__title {
+    font-size: 24px;
+  }
+}

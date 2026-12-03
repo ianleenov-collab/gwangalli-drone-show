@@ -1,0 +1,62 @@
+/* One viewport, plain controls, and reserved space above the measured bottom dock. */
+html { background: var(--color-bg); }
+body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-body); }
+#experience { --pad-x: .5rem; --edge-y: min(var(--edge-x), 24px); position: relative; height: 100svh; }
+.stage { --dock-height: var(--tap); --effects-height: 0px; position: relative; height: 100svh; overflow: hidden; background: var(--color-bg); touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+.stage.look-mode, .stage.look-mode #gl { touch-action: none; }
+.stage.dragging #gl { cursor: grabbing; }
+.hero { position: absolute; left: calc(var(--edge-x) - var(--pad-x)); bottom: calc(max(var(--edge-y), env(safe-area-inset-bottom)) + var(--dock-height) + var(--effects-height) + 2 * var(--space-2)); max-width: min(34rem, calc(100% - 2 * var(--edge-x))); padding: .75rem var(--pad-x); background: var(--color-scrim); pointer-events: none; }
+.hero-tag { margin: 0 0 .25rem; font-size: var(--size-top); letter-spacing: .04em; color: var(--color-sub); }
+.hero h1 { margin: 0 0 var(--space-1); font-size: var(--size-hero-title); line-height: 1.25; font-weight: 600; word-break: keep-all; }
+.hero-lead { margin: 0 0 var(--space-1); font-size: var(--size-hero-lead); line-height: 1.6; word-break: keep-all; }
+.next-show { position: absolute; z-index: 5; left: calc(var(--edge-x) - var(--pad-x)); bottom: calc(max(var(--edge-y), env(safe-area-inset-bottom)) + var(--dock-height) + var(--effects-height) + var(--space-1)); box-sizing: border-box; max-width: min(34rem, calc(100% - 2 * var(--edge-x))); margin: 0; padding: .375rem var(--pad-x); font-size: var(--size-small); line-height: 1.5; color: var(--color-sub); background: var(--color-scrim); word-break: keep-all; }
+.next-show__link { color: var(--color-link); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.hero-shows { display: flex; gap: 2px; margin: var(--space-1) 0 .25rem; }
+#experience .hero-shows button { flex: 1 1 0; font-size: var(--size-hero-lead); background: var(--color-bg); box-shadow: inset 0 0 0 1px var(--color-line); }
+#experience .hero-shows button:hover { color: var(--color-led-warm); }
+.hero-note { margin: 0; font-size: var(--size-top); color: var(--color-sub); word-break: keep-all; }
+.hero-link { display: inline-flex; align-items: center; min-height: var(--tap); pointer-events: auto; font-size: var(--size-small); color: var(--color-link); text-decoration: underline; text-underline-offset: 3px; }
+.hero { opacity: 1; visibility: visible; transition: opacity .5s ease, visibility .5s; }
+.hero.is-faded { opacity: 0; visibility: hidden; }
+.hero.is-faded .hero-link { pointer-events: none; }
+#experience :is(button, input, a):focus-visible { outline: 2px solid var(--color-link); outline-offset: -2px; }
+.gl-fail { position: absolute; left: var(--edge-x); right: var(--edge-x); bottom: var(--edge-y); margin: 0; font-size: var(--size-small); color: var(--color-sub); background: var(--color-scrim); padding: .25rem var(--pad-x); }
+@media (prefers-reduced-motion: reduce) { .hero { transition: none; } }
+#experience button { pointer-events: auto; cursor: pointer; min-height: var(--tap); min-width: var(--tap); padding: 0 .625rem; font: inherit; font-size: var(--size-small); color: var(--color-text); background: var(--color-scrim); border: 0; border-radius: 0; white-space: nowrap; }
+#experience button[aria-pressed='true'] { color: var(--color-led-warm); box-shadow: inset 0 -2px var(--color-led-warm); }
+.look-hint { position: absolute; top: var(--edge-y); right: var(--edge-x); z-index: 6; margin: 0; padding: .25rem .75rem; font-size: var(--size-small); color: var(--color-sub); background: var(--color-scrim); pointer-events: none; }
+[hidden] { display: none !important; }
+.dock { position: absolute; left: var(--edge-x); right: var(--edge-x); bottom: max(var(--edge-y), env(safe-area-inset-bottom)); z-index: 6; display: flex; justify-content: flex-end; gap: var(--space-1); background: var(--color-bg); }
+.play-group, .view-group, .stage-group { display: flex; gap: 2px; }
+.view-group { border-inline: 1px solid var(--color-line); padding-inline: .25rem; }
+.program-group { display: flex; gap: 2px; }
+.effects-panel { position: absolute; z-index: 6; right: var(--edge-x); bottom: calc(max(var(--edge-y), env(safe-area-inset-bottom)) + var(--dock-height) + var(--space-1)); width: min(17rem, calc(100% - 2 * var(--edge-x))); box-sizing: border-box; padding: var(--space-1) var(--space-2); background: var(--color-info-bg); border-top: 1px solid var(--color-line); font-size: var(--size-small); }
+.effects-panel label { display: block; }
+.effects-panel input { display: block; width: 100%; min-height: var(--tap); margin: 0; accent-color: var(--color-link); touch-action: pan-x; }
+.temperature-ends, .laser-row { display: flex; align-items: center; justify-content: space-between; }
+.temperature-ends { color: var(--color-sub); }
+.laser-row { margin-top: var(--space-1); }
+@media (max-width: 1199.98px) {
+  .stage { --dock-height: calc(2 * var(--tap) + 4px); }
+  .dock { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 2px; }
+  .play-group { grid-column: 1; grid-row: 1; }
+  .stage-group { grid-column: 2; grid-row: 1; }
+  .view-group { grid-column: 1 / -1; grid-row: 2; padding: 0; border: 0; }
+  .program-group { grid-column: 1 / -1; grid-row: 3; }
+  #experience .program-group button { flex: 1 1 0; }
+  .dock > div { overflow-x: auto; scrollbar-width: none; }
+  .dock > div::-webkit-scrollbar { display: none; }
+  #experience .dock button { flex: 1 0 auto; padding-inline: .25rem; }
+}
+@media (max-width: 599.98px) {
+  #experience .dock button { font-size: var(--size-top); padding-inline: .125rem; }
+  #experience :is(.play-group, .stage-group) button { flex: 1 1 0; white-space: normal; line-height: 1.2; }
+  .hero { max-width: calc(100% - 2 * var(--edge-x)); }
+}
+@media (pointer: coarse) { .look-hint { display: none; } }
+#experience.no-gl { height: auto; }
+.no-gl .stage { position: relative; height: auto; min-height: 60svh; }
+.no-gl #gl, .no-gl .look-hint, .no-gl .dock, .no-gl .effects-panel { display: none; }
+.no-gl .hero { position: relative; left: auto; bottom: auto; margin: 18vh var(--edge-x) 0; opacity: 1 !important; visibility: visible !important; }
+.no-gl .gl-fail { position: relative; left: auto; right: auto; bottom: auto; margin: var(--space-3) var(--edge-x); }

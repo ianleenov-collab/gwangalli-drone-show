@@ -1,0 +1,36 @@
+/* Design tokens (tone and manner: docs/research/33_tone_manner.md). */
+:root {
+  --color-bg: #070B14;
+  --color-info-bg: #0D1424;
+  --color-text: #E8E4DA;
+  --color-sub: #9AA3B5;
+  --color-led-warm: #FFE9B8;
+  --color-line: #26304A;
+  --color-link: #8FC7FF;
+  --color-scrim: rgba(7, 11, 20, 0.62); /* local backing of any text over the 3D scene: no border, blur or shadow */
+
+  --font-body: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --size-hero-title: 1.75rem; /* 28px phone */
+  --size-hero-lead: 1rem;
+  --size-top: 0.75rem; /* 12px phone */
+  --size-small: 0.8125rem;
+  --size-count: clamp(4.5rem, 16vw, 9rem);
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --tap: 2.75rem; /* 44px minimum tap area */
+  --ring-size: 1.5px;
+
+  /* the single left baseline of hero text, HUD and instruction sheet (also used by the landing section) */
+  --edge-x: 16px;
+
+  --experience-length: 9; /* scroll length in viewport heights; main.js sets it (?short halves) */
+}
+@media (min-width: 768px) {
+  :root { --edge-x: 32px; --size-hero-title: 2.5rem; --size-top: 0.8125rem; }
+}
+@media (min-width: 1280px) {
+  :root { --edge-x: 48px; }
+}

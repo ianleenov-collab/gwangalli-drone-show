@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>광안리 M 드론라이트쇼</title>
+  <link rel="stylesheet" href="/src/styles/tokens.css" />
+</head>
+<body>
+  <section id="experience" aria-labelledby="hero-title">
+    <div class="stage" id="stage">
+      <canvas id="gl"></canvas>
+
+      <!-- plain HTML: stays visible if WebGL or JS fails -->
+      <div class="hero" id="hero">
+        <p class="hero-tag" data-copy="hero.tag">비공식 체험</p>
+        <h1 id="hero-title" data-copy="hero.title">광안리 M 드론라이트쇼</h1>
+        <p class="hero-lead" data-copy="hero.lead">실제 공연과 다른 가상 장면입니다. 쇼를 고르면 시작하고, 화면을 누르면 드론에 바람이 붑니다.</p>
+        <div class="hero-shows" role="group" aria-label="쇼 선택">
+          <button type="button" data-hero-program="countdown" aria-pressed="false">2027 카운트다운</button>
+          <button type="button" data-hero-program="deepsea" aria-pressed="false">심해</button>
+        </div>
+        <p class="hero-note" data-copy="hero.showNote">심해: 12/5(토) 공연 제목에서 착안한 자체 도안</p>
+        <a class="hero-link" href="#landing" data-copy="link">12월 공연 일정 ↓</a>
+      </div>
+      <p class="gl-fail" id="gl-fail" hidden></p>
+
+      <p class="next-show" id="next-show" role="status" hidden></p>
+
+      <div class="dock" id="dock">
+        <div class="play-group" role="group" aria-label="재생">
+          <button type="button" id="play-btn" aria-pressed="false">재생</button>
+          <button type="button" id="prev-btn">이전 장면</button>
+          <button type="button" id="next-btn">다음 장면</button>
+        </div>
+        <div class="view-group" role="group" id="view-seg" aria-label="추천 시점">
+          <button type="button" data-view="formationOblique" aria-pressed="false">대형</button>
+          <button type="button" data-view="beachFront" aria-pressed="false">해변</button>
+          <button type="button" id="recommend-btn" aria-pressed="true">추천 시점</button>
+          <button type="button" id="zoom-out-btn" aria-label="−">−</button>
+          <button type="button" id="zoom-in-btn" aria-label="+">+</button>
+        </div>
+        <div class="stage-group" role="group" aria-label="둘러보기">
+          <button type="button" id="look-btn" aria-pressed="false">둘러보기</button>
+          <button type="button" id="info-btn">공연 정보 ↓</button>
+          <button type="button" id="effects-btn" aria-expanded="false" aria-controls="effects-panel">효과</button>
+        </div>
+        <div class="program-group" role="group" aria-label="쇼 선택">
+          <button type="button" data-program="countdown" aria-pressed="true">2027 카운트다운</button>
+          <button type="button" data-program="deepsea" aria-pressed="false">심해</button>
+        </div>
+      </div>
+      <div class="effects-panel" id="effects-panel" data-panel hidden>
+        <label for="temperature">색온도</label>
+        <input id="temperature" type="range" min="2700" max="6500" step="100" value="4000" />
+        <div class="temperature-ends"><span>따뜻함</span><span>차가움</span></div>
+        <div class="laser-row"><span id="laser-label">레이저</span><button type="button" id="laser-btn" aria-describedby="laser-label" aria-pressed="false">꺼짐</button></div>
+      </div>
+      <p class="look-hint" id="look-hint" hidden></p>
+    </div>
+  </section>
+  <section id="landing"></section>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
