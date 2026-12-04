@@ -28,7 +28,7 @@ import { createNextShowCard } from './ui/next-show.js';
 import { schedule } from './config/schedule.js';
 
 const $=s=>document.querySelector(s);
-const section=$('#experience'),stage=$('#stage'),canvas=$('#gl'),hero=$('#hero');
+const section=$('#experience'),stage=$('#stage'),canvas=$('#gl'),hero=$('#hero'),dock=$('#dock');
 for(const node of document.querySelectorAll('[data-copy]')) {
   const v=node.dataset.copy.split('.').reduce((o,k)=>o?.[k],copy);
   if(typeof v==='string') node.textContent=v;
@@ -99,10 +99,11 @@ function start() {
   selection.onProgramChange(()=>{title.setProgram(selection.program.label);gust.reset();ring.reset();syncHeroShows();panel.update();invalidate();});
   $('.hero-link').addEventListener('click',()=>input.release());
   // Reserve actual dock height so the title never intersects the dock.
-  const layout=new ResizeObserver(()=>{
-    stage.style.setProperty('--dock-height',$('#dock').getBoundingClientRect().height+'px');
-  });
-  layout.observe($('#dock'));
+  function updateDockHeight() {
+    stage.style.setProperty('--dock-height',dock.getBoundingClientRect().height+'px');
+  }
+  const layout=new ResizeObserver(updateDockHeight);
+  layout.observe(dock);
   function resize() {
     const w=stage.clientWidth,h=stage.clientHeight||window.innerHeight;
     if(w===width&&h===height) return;
@@ -117,10 +118,14 @@ function start() {
   });
   // Until the first play or seek, the stage shows a formed preview scene instead of the drones resting on the sand.
   let started=false;
+  function updateStarted() {
+    if(!started&&(clock.playing||clock.sec>0)) {started=true;gust.reset();ring.reset();dock.hidden=false;updateDockHeight();} // wind from the preview must not carry into playback
+  }
+  clock.onChange(updateStarted); // reveal synchronously, before the hero buttons hand focus to play
   function render() {
     pending=null;
     if(contextLost) return;
-    if(!started&&(clock.playing||clock.sec>0)) {started=true;gust.reset();ring.reset();} // wind from the preview must not carry into playback
+    updateStarted();
     const previewSec=started?null:(show.preview.sec[clock.program.id]??null);
     const f=evaluateShow(clock.program,previewSec??clock.sec,buffers);
     if(previewSec!==null) for(let i=0;i<f.brightness.length;i++) f.brightness[i]*=show.preview.dim;

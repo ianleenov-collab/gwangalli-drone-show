@@ -3,7 +3,7 @@
 export const KST_OFFSET = '+09:00';
 export const SESSION_MINUTES = 12; // the page states "1회 약 12분"
 export const PLACE = '광안리해변';
-export const NO_TIME_TEXT = '시각 미안내';
+export const NO_TIME_TEXT = '시각 안내 없음';
 export const schedule = Object.freeze([
   { date: '2026-12-05', times: ['19:00', '21:00'], title: '푸른 심해의 비밀 with 레이저쇼', place: PLACE },
   { date: '2026-12-12', times: ['19:00', '21:00'], title: '얼음왕국: 사라진 태양', place: PLACE },

@@ -28,7 +28,7 @@ export function createWorld(scene, shared) {
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { uTop: { value: new THREE.Vector3(...hexToRgb(C.skyTop)) }, uHor: { value: new THREE.Vector3(...hexToRgb(C.skyHorizon)) } },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 uTop; uniform vec3 uHor; varying vec3 vDir; void main(){ float h = max(vDir.y, 0.0); gl_FragColor = vec4(mix(uHor, uTop, smoothstep(0.0, 0.55, h)), 1.0); }',
+      fragmentShader: 'uniform vec3 uTop; uniform vec3 uHor; varying vec3 vDir; void main(){ float h = max(vDir.y, 0.0); gl_FragColor = vec4(mix(uHor, uTop, smoothstep(0.0, 0.28, h)), 1.0); }',
     }),
   );
   sky.renderOrder = -10;

@@ -8,7 +8,35 @@ import { GUST } from '../interaction/gust.js';
 const rad = d => d * Math.PI / 180;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const cam = show.camera;
-const formationYaw = rad(cam.formationYawDeg), formationPitch = rad(cam.formationPitchDeg);
+const formationYaw = rad(cam.formationYawDeg);
+const beachFov = aspect => aspect >= 1 ? 58 : 70;
+// Legacy distance demand only: preserve the old fit and already-safe wide-screen poses.
+// The displayed orbit below stays before the blocks instead of flying over them.
+const beachfront = show.world.beachfront, buildingFront = beachfront.zMin - beachfront.dMax / 2;
+const buildingTop = beachfront.hMin + (beachfront.hMax - beachfront.hMin) * 1.25 + 20;
+function legacyFormationPitch(center, distance) {
+  const low = Math.asin(clamp((cam.formationEye - center[1]) / distance, -1, 1));
+  const lowZ = center[2] + distance * Math.cos(low) * Math.cos(formationYaw);
+  const u = clamp((lowZ - (buildingFront - 65)) / 45, 0, 1), blend = u * u * (3 - 2 * u);
+  const high = Math.max(rad(14), Math.atan2((buildingTop - center[1]) * Math.cos(formationYaw), buildingFront - center[2]));
+  return low + (high - low) * blend;
+}
+// Stay 65 m before the nearest building face (15 m half-depth + 65 m = 80 m from zMin).
+const seaSideZMax = beachfront.zMin - beachfront.dMax / 2 - 65;
+function formationOrbit(center, distance, slide = 0) {
+  const pitch = Math.asin(clamp((cam.formationEye - center[1]) / distance, -1, 1));
+  const lowZ = center[2] + distance * Math.cos(pitch) * Math.cos(formationYaw);
+  if (lowZ <= buildingFront - 65) return { distance, pitch, yaw: formationYaw };
+  // Raise the eye first, gradually, only to 35 m below the formation center. Higher eyes put the whole show over water.
+  const u = clamp((lowZ - (buildingFront - 65)) / 180, 0, 1), blend = u * u * (3 - 2 * u);
+  const eye = cam.formationEye + (center[1] - 35 - cam.formationEye) * blend;
+  const z = Math.min(lowZ, seaSideZMax) - center[2];
+  // Once height and a wider lens are insufficient, gain range along the shore, never toward the blocks.
+  // Use only the minimum extra range needed at the lens limit; position and gaze remain continuous.
+  const r = z / Math.cos(formationYaw) + slide;
+  const yaw = -Math.acos(clamp(z / r, -1, 1)), dy = eye - center[1];
+  return { distance: Math.hypot(r, dy), pitch: Math.atan2(dy, r), yaw };
+}
 // Screen room around lit drones: 12% of the extent, but never less than the tap gust clamp (GUST.maxOffset m),
 // so a gusted drone stays in frame. Live gust offsets are never fed into the fit.
 const pad = v => Math.max(Math.abs(v) * 1.12, Math.abs(v) + GUST.maxOffset);
@@ -94,19 +122,23 @@ function projectedEnvelope(center, env, yaw, pitch, visit) {
   for (let n = 0; n < env.length; n += 3) {
     const x = env[n] - center[0], y = env[n + 1] - center[1], z = env[n + 2] - center[2];
     const along = x * sy + z * cy;
-    visit(x * cy - z * sy, y * cp - along * sp, along * cp + y * sp);
+    visit(x * cy - z * sy, y * cp - along * sp, along * cp + y * sp, n / 3);
   }
 }
 const fovOf = tanV => 2 * Math.atan(tanV) * 180 / Math.PI;
-// Fit of one envelope: orbit distance at the default angles (60 deg FOV), plus the FOV that
-// frames it from that distance (formation) or from the audience eye (beach, base 70 deg).
+// Keep the old distance demand for safe wide-screen poses; fit the actual sea-side orbit. Portrait keeps its 70 deg beach base;
+// wide screens use 58 deg. The orbit fit keeps the full gust padding at either eye height.
 function fitEnvelope({ center, audienceDistance, audiencePitch }, env, aspect) {
   const tanV = Math.tan(rad(30)), tanH = tanV * Math.max(.1, aspect);
-  let distance = 60;
-  projectedEnvelope(center, env, formationYaw, formationPitch, (x, y, z) => {
-    distance = Math.max(distance, pad(x) / tanH + z, pad(y) / tanV + z);
-  });
-  distance = clamp(distance, 60, 900);
+  let distance = Math.max(100, Math.abs(center[1] - cam.formationEye) + 1);
+  for (let k = 0; k < 12; k++) {
+    let next = distance;
+    projectedEnvelope(center, env, formationYaw, legacyFormationPitch(center, distance), (x, y, z) => {
+      next = Math.max(next, pad(x) / tanH + z, pad(y) / tanV + z);
+    });
+    if (next <= distance + .001) break;
+    distance = Math.min(next, 900);
+  }
   const wide = (yaw, pitch, dist, base) => {
     let t = Math.tan(rad(base) / 2);
     projectedEnvelope(center, env, yaw, pitch, (x, y, z) => {
@@ -115,7 +147,19 @@ function fitEnvelope({ center, audienceDistance, audiencePitch }, env, aspect) {
     });
     return fovOf(t);
   };
-  return { distance, fovF: wide(formationYaw, formationPitch, distance, 60), fovB: wide(0, audiencePitch, audienceDistance, 70) };
+  let slide = 0, orbit = formationOrbit(center, distance);
+  const lens = () => wide(orbit.yaw, orbit.pitch, orbit.distance, 60);
+  if (lens() > 98) {
+    // At the height limit, use up to 98 vertical degrees before adding only the lateral range still needed.
+    let lo = 0, hi = distance;
+    do { orbit = formationOrbit(center, distance, hi); if (lens() <= 98) break; hi *= 2; } while (hi < 1e6);
+    for (let k = 0; k < 28; k++) {
+      const mid = (lo + hi) / 2; orbit = formationOrbit(center, distance, mid);
+      if (lens() > 98) lo = mid; else hi = mid;
+    }
+    slide = hi; orbit = formationOrbit(center, distance, slide);
+  }
+  return { distance, slide, fovF: lens(), fovB: wide(0, audiencePitch, audienceDistance, beachFov(aspect)) };
 }
 export function programFits(program, aspect) {
   const c = programCache(program);
@@ -129,7 +173,7 @@ export function programFits(program, aspect) {
       const raw = list.map(node => fitEnvelope(c, node.env, aspect));
       return raw.map((fit, j) => {
         const out = { t: list[j].t };
-        for (const key of ['distance', 'fovF', 'fovB']) out[key] = Math.max(fit[key], raw[j - 1]?.[key] ?? 0, raw[j + 1]?.[key] ?? 0);
+        for (const key of ['distance', 'slide', 'fovF', 'fovB']) out[key] = Math.max(fit[key], raw[j - 1]?.[key] ?? 0, raw[j + 1]?.[key] ?? 0);
         return out;
       });
     }));
@@ -137,17 +181,17 @@ export function programFits(program, aspect) {
   return fits;
 }
 // Automatic framing: previous cue's fit eased into the current cue's fit, a pure function of show time.
-const fitOut = { distance: 0, fovF: 0, fovB: 0 };
+const fitOut = { distance: 0, slide: 0, fovF: 0, fovB: 0 };
 function fitAt(program, sec, aspect) {
   const fits = programFits(program, aspect), ci = cueIndexAt(program, sec), cue = program.cues[ci], now = fits[ci], before = fits[Math.max(0, ci - 1)];
   const s = sec - cue.startSec, k = easeInOut(s / blendSec(cue));
-  for (const key of ['distance', 'fovF', 'fovB']) fitOut[key] = before[key] + (now[key] - before[key]) * k;
+  for (const key of ['distance', 'slide', 'fovF', 'fovB']) fitOut[key] = before[key] + (now[key] - before[key]) * k;
   // In-flight floor: the blend may lag the drones of a move; never frame less than the drones lit now.
   const nodes = programCache(program).nodeFits.get(aspect)[ci], last = nodes.at(-1);
   if (s < last.t) {
     const j = Math.min(nodes.length - 2, Math.floor(s / NODE_SEC)), a = nodes[j], b = nodes[j + 1], u = (s - a.t) / ((b.t - a.t) || 1);
     const w = easeInOut(s / FLOOR_IN) * (1 - easeInOut((s - (last.t - FLOOR_OUT)) / FLOOR_OUT));
-    for (const key of ['distance', 'fovF', 'fovB']) {
+    for (const key of ['distance', 'slide', 'fovF', 'fovB']) {
       const floor = a[key] + (b[key] - a[key]) * u;
       if (floor > fitOut[key]) fitOut[key] += (floor - fitOut[key]) * w;
     }
@@ -158,8 +202,9 @@ export function formationDistance(program, aspect, sec = 12) { return fitAt(prog
 function defaults(program, view, aspect, sec = 12) {
   const fit = fitAt(program, sec, aspect), { audienceDistance, audiencePitch } = programCache(program);
   // Beach: eye fixed at the audience, gaze toward the formation center (pitch up is positive).
-  if (view === 'beachFront') return { view, yaw: 0, pitch: -audiencePitch, distance: audienceDistance, fov: 70, fitFov: fit.fovB };
-  return { view: 'formationOblique', yaw: formationYaw, pitch: formationPitch, distance: fit.distance, fov: 60, fitFov: fit.fovF };
+  if (view === 'beachFront') return { view, yaw: 0, pitch: -audiencePitch, distance: audienceDistance, fov: beachFov(aspect), fitFov: fit.fovB };
+  const orbit = formationOrbit(program.camera.center, fit.distance, fit.slide);
+  return { view: 'formationOblique', ...orbit, fov: 60, fitFov: fit.fovF };
 }
 // Lowest orbit pitch: the camera stays seaClearance above the water.
 const orbitMinPitch = (center, distance) => Math.max(rad(cam.orbitPitchMinDeg), Math.asin(clamp((cam.seaClearance - center[1]) / distance, -1, 1)));
@@ -178,6 +223,12 @@ function poseFor(program, state, out, fit = false) {
     out.yaw = state.yaw; out.pitch = -pitch;
   }
   out.fov = fit ? state.fitFov : state.fov;
+  // The same hard boundary also applies to selected/dragged views and cameraPose callers.
+  if (out.position[2] > seaSideZMax) {
+    out.position[2] = seaSideZMax;
+    const [x, y, z] = out.position.map((v, k) => v - center[k]);
+    out.yaw = Math.atan2(x, z); out.pitch = -Math.atan2(y, Math.hypot(x, z));
+  }
   return out;
 }
 export function cameraPose(preset, frame, look = { yaw: 0, pitch: 0 }, aspect = 1, out = allocCameraPose()) {
@@ -190,7 +241,7 @@ export function createRig({ now = () => performance.now(), reducedMotion = false
   let manual = null, lastFrame = null, aspect = 1, lastKey = null, blend = null, hasPose = false;
   const displayed = allocCameraPose(), target = allocCameraPose();
   function startBlend() {
-    blend = hasPose && !reducedMotion ? { from: copyPose(displayed, allocCameraPose()), start: now() } : null;
+    blend = hasPose && !reducedMotion ? { from: copyPose(displayed, allocCameraPose()), start: now(), automatic: manual === null } : null;
   }
   // Input during a view blend adopts the DISPLAYED pose, so nothing jumps:
   // orbit views keep the displayed position (distance/yaw/pitch derived from it) and accept a gaze
@@ -279,8 +330,36 @@ export function createRig({ now = () => performance.now(), reducedMotion = false
         const turn = Math.atan2(Math.sin(target.yaw - from.yaw), Math.cos(target.yaw - from.yaw));
         out.yaw = from.yaw + turn * u; out.pitch = from.pitch + (target.pitch - from.pitch) * u;
         out.fov = from.fov + (target.fov - from.fov) * u; out.minHFov = 0;
+        // Preserve the old orbit handover where it already stayed on the sea side.
+        // Near the boundary use the straight path between safe endpoints instead.
+        if (!manual && blend.automatic && Math.max(from.position[2], target.position[2]) < seaSideZMax - 1e-6) {
+          const center = program.camera.center;
+          const a = from.position.map((v, k) => v - center[k]), b = target.position.map((v, k) => v - center[k]);
+          const da = Math.hypot(...a), db = Math.hypot(...b), distance = da + (db - da) * u;
+          const ya = Math.atan2(a[0], a[2]), yb = Math.atan2(b[0], b[2]);
+          const yaw = ya + Math.atan2(Math.sin(yb - ya), Math.cos(yb - ya)) * u;
+          const pa = Math.asin(clamp(a[1] / da, -1, 1)), pb = Math.asin(clamp(b[1] / db, -1, 1));
+          const pitch = Math.max(pa + (pb - pa) * u, legacyFormationPitch(center, distance)), r = distance * Math.cos(pitch);
+          out.position[0] = center[0] + r * Math.sin(yaw);
+          out.position[1] = center[1] + distance * Math.sin(pitch);
+          out.position[2] = center[2] + r * Math.cos(yaw);
+          out.yaw = yaw; out.pitch = -pitch;
+        }
         if (t === 1) blend = null;
       } else copyPose(target, out);
+      // In the sea-side handover, keep aiming at the formation while moving along the straight, safe path.
+      if (blend && !manual && blend.automatic && Math.max(blend.from.position[2], target.position[2]) >= seaSideZMax - 1e-6) {
+        const center = program.camera.center, [x, y, z] = out.position.map((v, k) => v - center[k]);
+        out.yaw = Math.atan2(x, z); out.pitch = -Math.atan2(y, Math.hypot(x, z));
+        // The intermediate gaze differs from both endpoint fits. Frame the unmodified lit drones here too.
+        let tanV = Math.tan(rad(out.fov) / 2);
+        projectedEnvelope(out.position, frame.positions, out.yaw, -out.pitch, (x, y, z, i) => {
+          if (frame.brightness[i] <= .01) return;
+          const depth = Math.max(1, -z);
+          tanV = Math.max(tanV, pad(y) / depth, pad(x) / (depth * Math.max(.1, aspect)));
+        });
+        out.fov = fovOf(tanV);
+      }
       hasPose = true; copyPose(out, displayed); return out;
     },
   };

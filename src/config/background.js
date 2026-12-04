@@ -31,8 +31,8 @@ export const background = {
     cableStep: 6, deckStep: 8, towerStep: 9,
     deckHeight: 12, deckUpperY: 5.5, deckLowerY: -3.5, deckEdgeZ: 9.4,
     cableBright: [0.55, 0.85], deckBright: [0.6, 0.95], lowerDeckDim: 0.8, towerBright: [0.7, 1.05],
-    warmShare: 0.45,         // share of warm-white lights among cool/warm
-    gain: 0.6,
+    warmShare: 0.55,         // share of warm-white lights among cool/warm
+    gain: 0.66,
   },
   city: {
     windowsPerBlock: 14,

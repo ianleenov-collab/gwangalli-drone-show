@@ -1,4 +1,4 @@
-// Camera helpers for the deep-sea checks and previews (no three.js). Mirrors src/camera/rig.js fitEnvelope:
+// Historical fixed-camera helpers for joint-motion comparisons (no three.js). Runtime framing is checked by check-framing.mjs:
 // formationOblique = orbit at yaw -15 deg, pitch 14 deg, 60 deg FOV, distance fitted with a 1.12 margin;
 // beachFront = audience eye (0, 4, 260) looking at the formation centre, 70 deg base FOV widened to fit.
 import { show } from '../../src/config/show.js';
@@ -11,7 +11,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const norm = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
 const EYE = [show.audience.x, show.audience.eye, show.audience.z];
 const audienceDistance = Math.hypot(CENTER[1] - EYE[1], EYE[2] - CENTER[2]), audiencePitch = Math.asin((EYE[1] - CENTER[1]) / audienceDistance);
-const fYaw = rad(show.camera.formationYawDeg), fPitch = rad(show.camera.formationPitchDeg);
+const fYaw = rad(show.camera.formationYawDeg), fPitch = rad(14); // historical joint-motion reference camera
 function projected(env, yaw, pitch, visit) {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   for (let n = 0; n < env.length; n += 3) {

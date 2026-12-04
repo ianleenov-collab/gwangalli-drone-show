@@ -7,16 +7,14 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 .stage.look-mode, .stage.look-mode #gl { touch-action: none; }
 .stage.dragging #gl { cursor: grabbing; }
 .hero { position: absolute; left: calc(var(--edge-x) - var(--pad-x)); bottom: calc(max(var(--edge-y), env(safe-area-inset-bottom)) + var(--dock-height) + 2 * var(--space-2)); max-width: min(34rem, calc(100% - 2 * var(--edge-x))); padding: .75rem var(--pad-x); background: var(--color-scrim); pointer-events: none; }
-.hero-tag { margin: 0 0 .25rem; font-size: var(--size-top); letter-spacing: .04em; color: var(--color-sub); }
 .hero h1 { margin: 0 0 var(--space-1); font-size: var(--size-hero-title); line-height: 1.25; font-weight: 600; word-break: keep-all; }
 .hero-facts { margin: 0 0 var(--space-1); font-size: var(--size-hero-lead); line-height: 1.5; color: var(--color-led-warm); word-break: keep-all; }
-.hero-lead { margin: 0 0 var(--space-1); font-size: var(--size-hero-lead); line-height: 1.6; word-break: keep-all; }
+.hero-lead { margin: 0 0 var(--space-1); font-size: var(--size-hero-lead); line-height: 1.6; word-break: keep-all; white-space: pre-line; }
 .next-show { position: absolute; z-index: 5; left: calc(var(--edge-x) - var(--pad-x)); bottom: calc(max(var(--edge-y), env(safe-area-inset-bottom)) + var(--dock-height) + var(--space-1)); box-sizing: border-box; max-width: min(34rem, calc(100% - 2 * var(--edge-x))); margin: 0; padding: .375rem var(--pad-x); font-size: var(--size-small); line-height: 1.5; color: var(--color-sub); background: var(--color-scrim); word-break: keep-all; }
 .next-show__link { color: var(--color-link); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .hero-shows { display: flex; gap: 2px; margin: var(--space-1) 0 .25rem; }
 #experience .hero-shows button { flex: 1 1 0; font-size: var(--size-hero-lead); background: var(--color-bg); box-shadow: inset 0 0 0 1px var(--color-line); }
 #experience .hero-shows button:hover { color: var(--color-led-warm); }
-.hero-note { margin: 0; font-size: var(--size-top); color: var(--color-sub); word-break: keep-all; }
 .hero-link { display: inline-flex; align-items: center; min-height: var(--tap); pointer-events: auto; font-size: var(--size-small); color: var(--color-link); text-decoration: underline; text-underline-offset: 3px; }
 .hero { opacity: 1; visibility: visible; transition: opacity .5s ease, visibility .5s; }
 .hero.is-faded { opacity: 0; visibility: hidden; }
@@ -31,6 +29,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 #experience button[aria-pressed='true'] { color: var(--color-led-warm); box-shadow: inset 0 -2px var(--color-led-warm); }
 .look-hint { position: absolute; top: var(--edge-y); right: var(--edge-x); z-index: 6; margin: 0; padding: .25rem .75rem; font-size: var(--size-small); color: var(--color-sub); background: var(--color-scrim); pointer-events: none; }
 [hidden] { display: none !important; }
+.stage:has(.dock[hidden]) { --dock-height: 0px; }
 .dock { position: absolute; left: var(--edge-x); right: var(--edge-x); bottom: max(var(--edge-y), env(safe-area-inset-bottom)); z-index: 6; display: flex; justify-content: flex-end; gap: var(--space-1); background: var(--color-bg); }
 .play-group, .view-group, .stage-group { display: flex; gap: 2px; }
 .view-group { border-inline: 1px solid var(--color-line); padding-inline: .25rem; }
@@ -66,12 +65,10 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 /* Short landscape screens: compact first-screen panel (same text) so it fits above the dock; bottom offset is unchanged. */
 @media (min-width: 600px) and (max-height: 500px) {
   .hero { padding-block: .25rem; }
-  .hero-tag { margin-bottom: 0; line-height: 1.2; }
   .hero h1 { margin-bottom: 2px; font-size: 1.375rem; line-height: 1.2; }
   .hero-facts, .hero-lead { margin-bottom: 2px; font-size: .875rem; line-height: 1.4; }
   .hero-shows { margin: 4px 0 2px; }
   #experience .hero-shows button { min-height: 2.5rem; font-size: .875rem; }
-  .hero-note { line-height: 1.3; }
   .hero-link { min-height: 2rem; }
 }
 /* Touch: the wind hint sits under the title line (no hover, no wheel). */

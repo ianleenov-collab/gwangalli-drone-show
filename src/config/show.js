@@ -52,21 +52,21 @@ export const show = {
     burstGold: '#FFD36A', burstPink: '#FF4FA3', burstSide: '#7FF5FF',
     sunBottom: '#FF5A1F', sunMiddle: '#FFB347', sunTop: '#FFF1D6',
     warm: '#FFD9A8', cool: '#DDE8FF', bridge: '#FFE2B8', street: '#FFC983',
-    skyTop: '#070B14', skyHorizon: '#16203A', sea: '#070C15', seaFar: '#0B1424',
+    skyTop: '#010207', skyHorizon: '#0B1226', sea: '#070C15', seaFar: '#0B1424',
     sand: '#0A0D14', city: '#0B0F18', beachBlock: '#0B0F18',
     bridgeBody: '#05070C', bridgeCable: '#0D1420', bridgeBeacon: '#FF4D40',
   },
   camera: {
     fov: 75, near: 0.1, far: 6000, defaultPitchDeg: -8,
     lookPitchMinDeg: -60, lookPitchMaxDeg: 30, dragSensitivity: 0.4 * Math.PI / 180,
-    formationYawDeg: -15, formationPitchDeg: 14, orbitPitchMinDeg: -60, orbitPitchMaxDeg: 85, seaClearance: 3,
+    formationYawDeg: -15, formationEye: 4, orbitPitchMinDeg: -60, orbitPitchMaxDeg: 85, seaClearance: 3,
     beachPitchMinDeg: -80, beachPitchMaxDeg: 85, beachFovMin: 15, beachFovMax: 90,
   },
   orbit: { yawDeg: 60, pitchMinDeg: -10, pitchMaxDeg: 25 },
   points: {
     droneWorldSize: 2, minPx: 4, maxPx: 24, nearFadeStart: 2, nearFadeEnd: 6,
-    depthCue: { range: 60, nearGain: 1.15, farGain: .25, nearSize: 1.2, farSize: .7 },
-    beadSpacingRatio: .5, beadMinPx: .5,
+    depthCue: { range: 60, nearGain: 1.15, farGain: .5, nearSize: 1.2, farSize: .85 },
+    beadSpacingRatio: .5, beadMinPx: .8,
     pixelRatioCap: { touch: 1.5, desktop: 2 },
     mirrorBrightness: 0.12, mirrorStretch: 0.3, mirrorSizeMul: 3.5, mirrorMaxZ: 38, // shared by drone and city-light reflections
     // Drone reflection streaks only (city lights keep the values above).
@@ -81,7 +81,7 @@ export const show = {
   },
   // First screen before any playback: a formed scene (show second per program) dimmed behind the title panel.
   // lift: the preview is drawn this fraction of the screen height higher, so the title panel does not cover it.
-  preview: { sec: { countdown: 46, deepsea: 52 }, dim: .8, lift: { portrait: .22, landscape: .15 } },
+  preview: { sec: { countdown: 55, deepsea: 55 }, dim: .95, lift: { portrait: .22, landscape: .15 } },
   world: {
     fogDensity: 0.00016, skyRadius: 4500, shoreZ: 40,
     bridge: { z: -1500, halfSpan: 900, towerX: 350, towerH: 220, deckY: 35, anchorY: 30, midY: 60 },

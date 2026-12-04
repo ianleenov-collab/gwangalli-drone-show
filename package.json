@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "formations": "node scripts/build-formations.mjs",
     "formations:deepsea": "node scripts/build-deepsea.mjs",
-    "check": "node scripts/check-evaluate.mjs && node scripts/check-deepsea.mjs && node scripts/check-gust.mjs && node scripts/check-landing.mjs && node scripts/check-drones.mjs",
+    "check": "node scripts/check-evaluate.mjs && node scripts/check-deepsea.mjs && node scripts/check-gust.mjs && node scripts/check-landing.mjs && node scripts/check-drones.mjs && node scripts/check-framing.mjs",
     "check:gust": "node scripts/check-gust.mjs && node scripts/check-landing.mjs"
   },
   "dependencies": {

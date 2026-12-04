@@ -5,7 +5,6 @@ export default {
     title: '2026년 12월 공연',
     columns: ['날짜', '프로그램', '시각'],
     rows: programRows(),
-    note: '프로그램: 「광안리 M 드론 x 레이저쇼」 12월 공연 프로그램 안내(12/1 확인). 토요일 시각: 부산시 11월 안내.',
   },
   check: {
     title: '관람 정보',
@@ -17,25 +16,28 @@ export default {
       { term: '장소', desc: '광안리해변' },
       { term: '진행 여부', desc: '당일 공식 누리집 공지' },
     ],
-    note: '시간·길이·요금·장소: 부산시 11월 안내.',
   },
   visit: {
     linkText: '광안리 M 드론라이트쇼 공식 누리집 ↗',
     linkHref: 'https://www.gwangallimdrone.co.kr/',
   },
-  footer: [
-      '이 페이지는 Parallax 제1회 해커톤 출품작입니다. 수영구와 공연 운영사의 공식 페이지가 아닙니다.',
-      '위쪽 체험은 자체 구성한 가상 장면이며 실제 공연 연출과 다릅니다. 체험 속 드론 1,000대는 실제 공연 대수와 관계없습니다.',
+  footer: {
+    notice: [
+      'Parallax 제1회 해커톤 출품작입니다. 공식 페이지가 아니며, 체험 장면은 직접 만들었습니다.',
+    ],
+    sources: [
       [
-        '출처: 광안리 M 드론라이트쇼 공식 누리집 12월 공연 프로그램 안내 / 부산시 광안리 M 드론라이트쇼 안내 2026-11-11 (',
+        '출처: ',
+        { text: '광안리 M 드론라이트쇼 공식 누리집', href: 'https://www.gwangallimdrone.co.kr/' },
+        ' · ',
         { text: '부산시 안내', href: 'https://www.busan.go.kr/eng/bsnews01/1763224' },
-        ')',
       ],
       [
-        '사용한 것: three.js (MIT), Pretendard (SIL OFL) · 라이선스 전문: ',
-        { text: 'three.js', href: '/licenses/three.js-MIT.txt' },
-        ' / ',
-        { text: 'Pretendard', href: '/licenses/Pretendard-OFL.txt' },
+        '오픈소스: ',
+        { text: 'three.js (MIT)', href: 'https://github.com/mrdoob/three.js/blob/dev/LICENSE' },
+        ' · ',
+        { text: 'Pretendard (SIL OFL)', href: 'https://github.com/orioncactus/pretendard/blob/main/LICENSE' },
       ],
-  ],
+    ],
+  },
 };

@@ -304,7 +304,17 @@ check('existing landing mounts its program table, visit information, and footer 
     assert.ok(nodes.some(n=>n.textContent===copyLanding.program.title));
     assert.ok(nodes.some(n=>n.textContent===copyLanding.check.title));
     assert.equal(nodes.filter(n=>n.tag==='footer').length,1);
-    assert.deepEqual(nodes.find(n=>n.tag==='footer').children.map(column=>column.children.length),[2,1,1]);
+    const footer=nodes.find(n=>n.tag==='footer');
+    assert.deepEqual(footer.children.map(column=>column.children.length),[1,2]);
+    assert.equal(root.children[0].children.at(-1),footer);
+    const footerNodes=[];const collect=node=>{footerNodes.push(node);for(const c of node.children||[]) collect(c);};collect(footer);
+    const links=footerNodes.filter(n=>n.tag==='a');
+    assert.deepEqual(links.map(n=>n.attributes.href),copyLanding.footer.sources.flat().filter(item=>typeof item!=='string').map(item=>item.href));
+    assert.ok(links.every(n=>n.attributes.target==='_blank'&&n.attributes.rel==='noopener'));
+    assert.equal(nodes.some(n=>n.attributes?.class==='landing__note'),false);
+    const visit=nodes.find(n=>n.attributes?.class==='landing__visit');
+    assert.equal(root.children[0].children[1].children.at(-1),visit);
+    assert.equal(visit.children[0].attributes.href,copyLanding.visit.linkHref);
   } finally {globalThis.document=previousDocument;globalThis.window=previousWindow;}
 });
 check('nearest-pair minimum distance: independently recompute 40 shared-ease steps per transition',()=>{
@@ -368,7 +378,7 @@ const near=(a,b,epsilon=1e-6)=>assert.ok(Math.abs(a-b)<epsilon,`${a} != ${b}`);
 
 check('rig: orbit yaw accumulates smoothly through both ±180 and multiple full turns',()=>{
   const rig=createRig({reducedMotion:true});rig.update(evaluateShow(18),16/9);rig.select('formationOblique');
-  near(rig.state.yaw,-15*Math.PI/180);near(rig.state.pitch,14*Math.PI/180);
+  near(rig.state.yaw,-15*Math.PI/180);near(95+rig.state.distance*Math.sin(rig.state.pitch),show.camera.formationEye);
   for(const direction of [-1,1]) {
     for(let step=0;step<200;step++){
       const before=rig.state.yaw;rig.rotate(direction*15,0);near(rig.state.yaw-before,-direction*6*Math.PI/180);
@@ -427,18 +437,32 @@ check('camera: automatic beach uses the 4 m promenade eye and gazes at the forma
     const pose=cameraPose('beachFront',frame,{yaw:0,pitch:0},aspect);
     near(pose.position[0],0,1e-9);near(pose.position[1],4,1e-9);near(pose.position[2],260,1e-9);
     near(pose.yaw,0);near(pose.pitch,0.3366748193867272,1e-9);near(pose.pitch,Math.atan2(95-4,260),1e-12);
-    assert.ok(pose.fov>=70&&pose.fov<150);
+    assert.ok(pose.fov>=(aspect>=1?58:70)&&pose.fov<150);
     const rig=createRig({reducedMotion:true});rig.update(frame,aspect);
     near(rig.update(frame,aspect,allocCameraPose()).fov,pose.fov,1e-6);
   }
 });
-check('camera: formation defaults are -15 deg yaw / 14 deg pitch, shared by the distance fit',()=>{
-  assert.equal(show.camera.formationYawDeg,-15);assert.equal(show.camera.formationPitchDeg,14);
+check('camera: formation defaults keep -15 deg yaw and a 4 m eye in front of the buildings, shared by the distance fit',()=>{
+  assert.equal(show.camera.formationYawDeg,-15);assert.equal(show.camera.formationEye,4);
   const rig=createRig({reducedMotion:true});rig.update(evaluateShow(18),16/9);rig.select('formationOblique');
-  near(rig.state.yaw,-15*Math.PI/180);near(rig.state.pitch,14*Math.PI/180);
+  near(rig.state.yaw,-15*Math.PI/180);near(95+rig.state.distance*Math.sin(rig.state.pitch),show.camera.formationEye);
   near(rig.state.distance,formationDistance(16/9,18));
   const pose=cameraPose('formationOblique',evaluateShow(18),undefined,16/9);
-  near(pose.yaw,-15*Math.PI/180);near(pose.pitch,-14*Math.PI/180);
+  near(pose.yaw,-15*Math.PI/180);near(pose.position[1],show.camera.formationEye);
+  near(pose.pitch,Math.asin((95-show.camera.formationEye)/formationDistance(16/9,18)));
+});
+check('camera: portrait formation stays before beachfront with a bounded eye and lens, wide formation keeps the 4 m eye',()=>{
+  const bf=show.world.beachfront,limit=bf.zMin-bf.dMax/2-65;
+  for(const [id,sec] of [['countdown',30.4],['countdown',32.1],['deepsea',23.9],['deepsea',27],['deepsea',29.6]]) {
+    const program=programById(id),frame=evaluateProgram(program,sec);
+    for(const aspect of [375/812,320/932]) {
+      const portrait=cameraPose('formationOblique',frame,undefined,aspect);
+      assert.ok(portrait.position[2]<=limit+1e-6,id+'/'+sec+' sea-side camera');
+      assert.ok(portrait.position[1]<=program.camera.center[1]-35+1e-6,id+'/'+sec+' bounded eye');
+      assert.ok(portrait.fov<=98+1e-6,id+'/'+sec+' bounded lens');
+    }
+    for(const aspect of [1920/1080,844/390])near(cameraPose('formationOblique',frame,undefined,aspect).position[1],show.camera.formationEye);
+  }
 });
 check('every program, rig: automatic and selected views frame every lit drone of the current cue, portrait and landscape',()=>{
   assert.ok(formationDistance(390/844,18)>formationDistance(16/9,18));
@@ -675,11 +699,11 @@ check('panel: playback/cue buttons, the single view button and information relea
   click('#play-btn');f.panel.update(frame);assert.equal(f.root.querySelector('#play-btn').textContent,'일시정지');
   click('#prev-btn');click('#next-btn');assert.deepEqual(f.jumps,[1,1]);
   assert.equal(f.rig.automatic,true);
-  // The one view button: 추천 -> the other view -> 추천, label follows.
-  const cycle=f.root.querySelector('#view-cycle'),shown=f.rig.view;f.panel.update(frame);assert.equal(cycle.textContent,'시점: 추천');
+  // The one view button: 자동 -> the other view -> 자동, label follows.
+  const cycle=f.root.querySelector('#view-cycle'),shown=f.rig.view;f.panel.update(frame);assert.equal(cycle.textContent,'시점: 자동');
   click('#view-cycle');assert.equal(f.rig.automatic,false);f.rig.update(frame,16/9);assert.notEqual(f.rig.view,shown);f.panel.update(frame);
   assert.equal(cycle.textContent,'시점: '+(f.rig.view==='beachFront'?'해변':'대형'));
-  click('#view-cycle');assert.equal(f.rig.automatic,true);f.panel.update(frame);assert.equal(cycle.textContent,'시점: 추천');
+  click('#view-cycle');assert.equal(f.rig.automatic,true);f.panel.update(frame);assert.equal(cycle.textContent,'시점: 자동');
   assert.deepEqual(f.panel.state,{temperature:4000,laser:false});   // fixed render defaults, no controls
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   for(const id of ['recommend-btn','zoom-out-btn','zoom-in-btn','effects-btn','effects-panel','temperature','laser-btn','laser-label'])assert.ok(!html.includes('id="'+id+'"'),id);
@@ -699,7 +723,7 @@ check('panel: playback/cue buttons, the single view button and information relea
   assert.ok(main.includes('createOffscreenPause({clock,canResume:()=>!contextLost&&!document.hidden})'));
   assert.ok(main.includes('offscreen.onEntries(entries)'));
   assert.ok(/contextLost=true;offscreen[.]cancel[(][)];clock[.]pause[(][)]/.test(main));
-  assert.ok(main.includes('if(!started&&(clock.playing||clock.sec>0)) {started=true;gust.reset();ring.reset();}'));
+  assert.ok(main.includes('clock.onChange(updateStarted)'));
   assert.match(html,/<canvas id="gl"[^>]*role="button"[^>]*aria-label="대형 가운데에 바람 보내기 [(]Enter·Space[)]"/);
   assert.ok(main.includes("$('#play-btn').focus({preventScroll:true})"));
   f.f.button.emit('click');f.f.canvas.emit('pointerdown');click('#info-btn');assert.equal(f.f.input.lookMode,false);
@@ -1004,7 +1028,7 @@ check('world: near-black fog-free building bodies, horizon haze, readable bridge
     const body=scene.getObjectByName(name);assert.equal(body.material.color.getHexString(),'0b0f18');assert.equal(body.material.fog,false);
     assert.equal(body.instanceColor,null);
   }
-  assert.equal(show.palette.skyTop,'#070B14');assert.equal(show.palette.skyHorizon,'#16203A');
+  assert.equal(show.palette.skyTop,'#010207');assert.equal(show.palette.skyHorizon,'#0B1226');
   const bridge=scene.getObjectByName('bridge-lights'),windows=[];
   scene.traverse(node=>{if(node.name==='windows')windows.push(node);});assert.equal(windows.length,2);
   const max=arr=>Math.max(...arr);
@@ -1360,7 +1384,7 @@ check('depth cue: main and mirror shader uniforms, camera focus depth, zero stre
       const u=layer.material.uniforms;
       for(const name of ['uFocusDepth','uDepthRange','uDepthCueStrength','uNearGain','uFarGain','uNearSize','uFarSize'])assert.ok(layer.material.vertexShader.includes('uniform float '+name));
       near(u.uFocusDepth.value,view?260:0);assert.equal(u.uDepthCueStrength.value,view?1:0);
-      assert.equal(u.uDepthRange.value,60);assert.equal(u.uNearGain.value,1.15);assert.equal(u.uFarGain.value,.25);assert.equal(u.uNearSize.value,1.2);assert.equal(u.uFarSize.value,.7);
+      assert.equal(u.uDepthRange.value,60);assert.equal(u.uNearGain.value,1.15);assert.equal(u.uFarGain.value,.5);assert.equal(u.uNearSize.value,1.2);assert.equal(u.uFarSize.value,.85);
       assert.ok(layer.material.vertexShader.includes('mix(uNearGain, uFarGain, t)'));assert.ok(layer.material.vertexShader.includes('mix(uNearSize, uFarSize, t)'));
     }
     assert.deepEqual(snapshot(frame),before);
@@ -1530,10 +1554,73 @@ check('first-screen preview: every program has a formed preview second inside it
     const sec=show.preview.sec[program.id];assert.ok(sec>0&&sec<program.durationSec,program.id);
     const f=evaluateProgram(program,sec);let lit=0;for(const b of f.brightness)if(b>.3)lit++;
     assert.ok(lit>300,program.id+' lit '+lit);
+    if(program.id==='countdown') {
+      assert.equal(f.cue.id,'outro');near(spinAngle(sec,'final'),0);near(spinAngle(sec+.01,'final'),0);
+      for(let i=0;i<meta.count;i++)if(meta.parts.P_2027[i]==='front')near(f.brightness[i],1);
+    }
+    if(program.id==='deepsea') {
+      assert.equal(f.cue.id,'end');assert.ok(sec>=54);
+      assert.deepEqual(Array.from(f.brightness),Array.from(evaluateProgram(program,54).brightness));
+    }
   }
-  assert.ok(show.preview.dim>.5&&show.preview.dim<=1);
+  assert.ok(show.preview.dim>=.9&&show.preview.dim<=1);
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
   assert.ok(main.includes('if(!started&&(clock.playing||clock.sec>0)) {started=true;'));
+});
+// Run the actual main.js start transition and hero handlers with the shared clock, without WebGL.
+function dockFixture() {
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const dock={hidden:/<div class="dock" id="dock" hidden>/.test(html),getBoundingClientRect(){return {height:this.hidden?0:88};}};
+  const heights=[],stage={style:{setProperty:(name,value)=>heights.push([name,value])}};
+  const visibility={hidden:false,addEventListener(){},removeEventListener(){}};
+  const clock=createClock({now:()=>0,requestFrame:()=>1,cancelFrame(){},visibility});
+  const resets=[0,0],gust={reset:()=>resets[0]++},ring={reset:()=>resets[1]++};
+  const heightSource=main.match(/  function updateDockHeight\(\) \{[\s\S]*?\n  \}/)?.[0];
+  const startSource=main.match(/  let started=false;\n  function updateStarted\(\) \{[\s\S]*?\n  clock.onChange\(updateStarted\);/)?.[0];
+  assert.ok(heightSource&&startSource);
+  assert.match(main,/function render\(\) \{\s*pending=null;\s*if\(contextLost\) return;\s*updateStarted\(\);/);
+  const updateStarted=new Function('clock','dock','stage','gust','ring',heightSource+'\n'+startSource+'\nreturn updateStarted;')(clock,dock,stage,gust,ring);
+  return {main,dock,clock,heights,resets,updateStarted};
+}
+check('dock: hidden before the first start, excluded from focus/accessibility, with zero reserved height and unchanged no-WebGL hiding',()=>{
+  const f=dockFixture();f.updateStarted();
+  assert.equal(f.dock.hidden,true);assert.deepEqual(f.resets,[0,0]);
+  const css=readFileSync(new URL('../src/styles/experience.css',import.meta.url),'utf8');
+  assert.match(css,/\[hidden\] \{ display: none !important; \}/);
+  assert.match(css,/\.stage:has\(\.dock\[hidden\]\) \{ --dock-height: 0px; \}/);
+  assert.match(css,/\.no-gl #gl, \.no-gl \.look-hint, \.no-gl \.hero-line, \.no-gl \.dock \{ display: none; \}/);
+  f.clock.dispose();
+});
+check('dock: first play, scene advance or debug seek reveals synchronously and measures the visible height',()=>{
+  for(const begin of [f=>f.clock.toggle(),f=>f.clock.next(),f=>{applyDebugTime(f.clock,'?t=5');f.updateStarted();}]) {
+    const f=dockFixture();begin(f);
+    assert.equal(f.dock.hidden,false);assert.deepEqual(f.heights,[['--dock-height','88px']]);
+    assert.deepEqual(f.resets,[1,1]);f.clock.dispose();
+  }
+});
+check('dock: remains visible after pausing, returning to 0 with previous scene and switching shows; preview resets only once',()=>{
+  const f=dockFixture();f.clock.play();f.clock.pause();f.clock.next();f.clock.prev();
+  assert.equal(f.clock.sec,0);assert.equal(f.dock.hidden,false);
+  const selection=createProgramSelection({programs,clock:f.clock,rig:{reset(){}}});
+  selection.selectProgram(programs.find(p=>p.id!==f.clock.program.id).id);f.clock.pause();f.updateStarted();
+  assert.equal(f.clock.sec,0);assert.equal(f.dock.hidden,false);
+  assert.deepEqual(f.resets,[1,1]);assert.equal(f.heights.length,1);f.clock.dispose();
+});
+check('dock: either hero show button reveals the dock before handing focus to play',()=>{
+  for(const program of programs) {
+    const f=dockFixture(),button=new Surface();button.dataset.heroProgram=program.id;
+    const selection=createProgramSelection({programs,clock:f.clock,rig:{reset(){}}});
+    let focused=0,updates=0;
+    const play={focus:options=>{
+      assert.equal(f.dock.hidden,false);assert.equal(f.clock.playing,true);
+      assert.deepEqual(f.heights,[['--dock-height','88px']]);assert.deepEqual(options,{preventScroll:true});focused++;
+    }};
+    const handler=f.main.match(/  for\(const b of heroShows\) b.addEventListener\('click',[^\r\n]+/)?.[0];assert.ok(handler);
+    new Function('heroShows','selection','clock','panel','invalidate','$',handler)([button],selection,f.clock,{update:()=>updates++},()=>{},selector=>{assert.equal(selector,'#play-btn');return play;});
+    button.emit('click');assert.equal(f.clock.program.id,program.id);assert.equal(focused,1);assert.equal(updates,1);
+    f.clock.dispose();
+  }
 });
 check('modules take the program: only the program builders import show data or the countdown score',()=>{
   const allowed=['show/countdown.js','show/programs.js','data/show.js'];

@@ -13,7 +13,7 @@ export function createPanel({ root, clock, rig, input, landing, selection = null
   play.addEventListener('click', () => clock.toggle());
   find('#prev-btn').addEventListener('click', () => clock.prev());
   find('#next-btn').addEventListener('click', () => clock.next());
-  // One view button: 추천 -> the view the script is not showing -> 추천.
+  // One view button: 자동 -> the view the script is not showing -> 자동.
   const cycle = find('#view-cycle');
   cycle.addEventListener('click', () => {
     if (rig.automatic) rig.select(rig.view === 'beachFront' ? 'formationOblique' : 'beachFront'); else rig.recommend();
@@ -25,7 +25,7 @@ export function createPanel({ root, clock, rig, input, landing, selection = null
   function update() {
     play.textContent = clock.playing ? '일시정지' : '재생';
     play.setAttribute('aria-pressed', String(clock.playing));
-    cycle.textContent = '시점: ' + (rig.automatic ? '추천' : rig.view === 'beachFront' ? '해변' : '대형');
+    cycle.textContent = '시점: ' + (rig.automatic ? '자동' : rig.view === 'beachFront' ? '해변' : '대형');
     for (const button of programButtons) button.setAttribute('aria-pressed', String(selection.programId === button.dataset.program));
   }
   clock.onChange(onChange);

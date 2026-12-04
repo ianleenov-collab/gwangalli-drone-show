@@ -1,8 +1,10 @@
 // Checks for the December schedule data, nextShowState, and the next-show card.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { schedule, nextShowState, nextShowCard, nextChangeAt, programRows, dateLabel, stateKey } from '../src/config/schedule.js';
+import { schedule, nextShowState, nextShowCard, nextChangeAt, programRows, dateLabel, stateKey, NO_TIME_TEXT } from '../src/config/schedule.js';
 import copyLanding from '../src/config/copy.landing.js';
+import { copy } from '../src/config/copy.js';
 import { createNextShowCard, cardVisibleAt } from '../src/ui/next-show.js';
 import { programs, programById } from '../src/show/programs.js';
 import * as THREE from 'three';
@@ -20,6 +22,28 @@ const eq = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' != ' + b);
 const at = iso => new Date(iso + '+09:00');
 const st = iso => nextShowState(at(iso));
 
+check('metadata: title, descriptions and image alt match the requested copy', () => {
+  const html = require_index();
+  const tags = [...html.matchAll(/<meta\s+[^>]*>/g)].map(m => m[0]);
+  const meta = key => tags.find(tag => tag.includes('name="' + key + '"') || tag.includes('property="' + key + '"'))?.match(/content="([^"]*)"/)?.[1];
+  const description = '광안리해변, 10~2월 매주 토요일 19:00·21:00, 무료. 드론 대형 체험과 12월 공연 일정·관람 정보. Parallax 제1회 해커톤 출품작.';
+  assert.equal(html.match(/<title>([^<]*)<\/title>/)?.[1], '광안리 M 드론라이트쇼');
+  assert.equal(meta('description'), description);
+  assert.equal(meta('og:title'), '광안리 M 드론라이트쇼');
+  assert.equal(meta('og:description'), description);
+  assert.equal(meta('og:image:alt'), '밤바다 위로 도약하는 고래 모양의 드론 대형');
+  for (const [key, value] of [['twitter:title', meta('og:title')], ['twitter:description', description], ['twitter:image:alt', meta('og:image:alt')]]) {
+    if (meta(key) !== undefined) assert.equal(meta(key), value);
+  }
+});
+check('metadata and screen copy contain no drone count or unofficial label', () => {
+  const cards = schedule.map(show => nextShowCard({ kind: 'upcoming', show, session: show.times ? { index: 0 } : null }));
+  cards.push(nextShowCard(st('2026-12-05T19:05:00')), nextShowCard(st('2027-01-01T00:00:00')));
+  assert.doesNotMatch(require_index() + JSON.stringify([copy, copyLanding, cards]), /1,000|비공식/);
+});
+check('NO_TIME_TEXT uses the requested label', () => {
+  assert.equal(NO_TIME_TEXT, '시각 안내 없음');
+});
 check('schedule data: ISO dates, KST times, 12/31 time is null', () => {
   assert.equal(schedule.length, 5);
   for (const s of schedule) assert.match(s.date, /^2026-12-\d\d$/);
@@ -49,7 +73,7 @@ check('12/31 with null time: upcoming, session null, until the end of that Korea
     const s = st(t); assert.equal(s.kind, 'upcoming'); assert.equal(s.show.date, '2026-12-31'); assert.equal(s.session, null);
   }
   const c = nextShowCard(st('2026-12-27T09:00:00'), 'x');
-  assert.ok(c.text.includes('12/31(목)') && c.text.includes('시각 미안내') && c.text.includes('2027 카운트다운'));
+  assert.ok(c.text.includes('12/31(목)') && c.text.includes('시각 안내 없음') && c.text.includes('2027 카운트다운'));
 });
 check('2027-01-01 -> after; card points to the official site', () => {
   const s = st('2027-01-01T00:00:00'); assert.equal(s.kind, 'after'); assert.equal(s.show, null);
@@ -147,8 +171,58 @@ check('table rows and card come from the same schedule data', () => {
   assert.deepEqual(copyLanding.program.rows, programRows(schedule));
   assert.equal(copyLanding.program.rows.length, schedule.length);
   assert.deepEqual(copyLanding.program.rows[0], ['12/5(토)', schedule[0].title, '19:00, 21:00']);
-  assert.deepEqual(copyLanding.program.rows[4], ['12/31(목)', '2027 카운트다운', '시각 미안내']);
+  assert.deepEqual(copyLanding.program.rows[4], ['12/31(목)', '2027 카운트다운', '시각 안내 없음']);
   for (const s of schedule) assert.ok(nextShowCard({ kind: 'upcoming', show: s, session: s.times ? { index: 0 } : null }).text.includes(s.title));
+});
+check('footer: notice and sources contain the requested copy in two groups', () => {
+  assert.deepEqual(Object.keys(copyLanding.footer), ['notice', 'sources']);
+  assert.deepEqual(copyLanding.footer.notice, [
+    'Parallax 제1회 해커톤 출품작입니다. 공식 페이지가 아니며, 체험 장면은 직접 만들었습니다.',
+  ]);
+  const lines = copyLanding.footer.sources.map(line => line.map(item => typeof item === 'string' ? item : item.text).join(''));
+  assert.deepEqual(lines, [
+    '출처: 광안리 M 드론라이트쇼 공식 누리집 · 부산시 안내',
+    '오픈소스: three.js (MIT) · Pretendard (SIL OFL)',
+  ]);
+  assert.doesNotMatch(JSON.stringify(copyLanding), /1,000대|사용한 것/);
+});
+check('footer: both sources and both open-source licenses have links', () => {
+  const links = copyLanding.footer.sources.flat().filter(item => typeof item !== 'string');
+  assert.deepEqual(links.map(item => item.href), [
+    'https://www.gwangallimdrone.co.kr/',
+    'https://www.busan.go.kr/eng/bsnews01/1763224',
+    'https://github.com/mrdoob/three.js/blob/dev/LICENSE',
+    'https://github.com/orioncactus/pretendard/blob/main/LICENSE',
+  ]);
+});
+check('landing: both table notes are removed and the official visit link stays', () => {
+  assert.equal('note' in copyLanding.program, false);
+  assert.equal('note' in copyLanding.check, false);
+  const js = readFileSync(new URL('../src/landing/landing.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/landing/landing.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(js, /pg\.note|copy\.check\.note|landing__note|copy\.footer\.slice/);
+  assert.doesNotMatch(css, /landing__note/);
+  assert.equal(copyLanding.visit.linkText, '광안리 M 드론라이트쇼 공식 누리집 ↗');
+  assert.equal(copyLanding.visit.linkHref, 'https://www.gwangallimdrone.co.kr/');
+});
+check('hero: lead matches the requested text in both copy and fallback HTML', () => {
+  const lead = '드론마다 자기 자리로 옮겨 가며 그림이 바뀝니다.\n화면을 누르면 바람이 불고, 밀린 드론은 제자리로 돌아옵니다.';
+  assert.equal(copy.hero.lead, lead);
+  const html = require_index();
+  assert.equal(html.match(/<p class="hero-lead" data-copy="hero.lead">([\s\S]*?)<\/p>/)?.[1], lead.replace('\n', '<br>'));
+  const css = readFileSync(new URL('../src/styles/experience.css', import.meta.url), 'utf8');
+  assert.match(css, /\.hero-lead\s*\{[^}]*white-space: pre-line/);
+});
+check('hero: defensive tags, notes, keys and unused CSS are removed', () => {
+  assert.equal('tag' in copy.hero, false);
+  assert.equal('showNote' in copy.hero, false);
+  const html = require_index();
+  const hero = html.match(/<div class="hero" id="hero">([\s\S]*?)<p class="hero-line"/)?.[1];
+  assert.ok(hero);
+  assert.doesNotMatch(hero + JSON.stringify(copy.hero), /비공식|가상|착안/);
+  assert.doesNotMatch(html, /hero-tag|hero-note|hero\.tag|hero\.showNote/);
+  const css = readFileSync(new URL('../src/styles/experience.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /hero-tag|hero-note/);
 });
 check('card visible in the last cue, the final 6 s and when ended, for both programs', () => {
   assert.ok(programs.length >= 2);

@@ -49,7 +49,6 @@ export function mountLanding(container, copy) {
     el('div', { class: 'landing__section' }, [
       el('h2', { class: 'landing__title', text: pg.title }),
       block('div', 'landing__table-wrap', [table]),
-      el('p', { class: 'landing__note', text: pg.note }),
     ])
   );
 
@@ -75,7 +74,6 @@ export function mountLanding(container, copy) {
     el('div', { class: 'landing__section' }, [
       el('h2', { class: 'landing__title', text: copy.check.title }),
       block('div', 'landing__table-wrap', [infoTable]),
-      el('p', { class: 'landing__note', text: copy.check.note }),
       el('p', { class: 'landing__visit' }, [
           el('a', {
             class: 'landing__link',
@@ -90,8 +88,7 @@ export function mountLanding(container, copy) {
 
   // 푸터
   const footer = el('footer', { class: 'landing__footer' });
-  const footerGroups = [copy.footer.slice(0, 2), copy.footer.slice(2, 3), copy.footer.slice(3)];
-  for (const lines of footerGroups) {
+  for (const lines of [copy.footer.notice, copy.footer.sources]) {
     const column = el('div', { class: 'landing__footer-column' });
     for (const line of lines) {
       const items = Array.isArray(line) ? line : [line];
