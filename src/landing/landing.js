@@ -20,6 +20,25 @@ function block(tag, className, children) {
   return node;
 }
 
+export function createProgramCell(title, label, special = false) {
+  const cell = el('td', { class: 'landing__prog', 'data-label': label });
+  const withIndex = title.indexOf(' with ');
+  if (special && withIndex !== -1) {
+    cell.appendChild(el('span', { class: 'landing__special', text: title.slice(0, withIndex) }));
+    title = title.slice(withIndex);
+  }
+  const laser = '레이저쇼';
+  const index = title.indexOf(laser);
+  if (index === -1) {
+    cell.appendChild(document.createTextNode(title));
+  } else {
+    cell.appendChild(document.createTextNode(title.slice(0, index)));
+    cell.appendChild(el('span', { class: 'landing__laser', text: laser }));
+    cell.appendChild(document.createTextNode(title.slice(index + laser.length)));
+  }
+  return cell;
+}
+
 export function mountLanding(container, copy) {
   container.classList.add('landing');
   container.textContent = '';
@@ -36,13 +55,21 @@ export function mountLanding(container, copy) {
     el(
       'tbody',
       null,
-      pg.rows.map((r) =>
-        el('tr', null, [
-          el('td', { class: 'landing__date', 'data-label': pg.columns[0], text: r[0] }),
-          el('td', { class: 'landing__prog', 'data-label': pg.columns[1], text: r[1] }),
+      pg.rows.map((r) => {
+        const day = r[0].match(/\([^()]+\)$/);
+        const special = !!day && day[0] !== '(토)';
+        const date = el('td', { class: 'landing__date', 'data-label': pg.columns[0] });
+        date.appendChild(document.createTextNode(day ? r[0].slice(0, day.index) : r[0]));
+        if (day) date.appendChild(el('span', {
+          class: 'landing__day' + (special ? ' landing__day--special' : ''),
+          text: day[0],
+        }));
+        return el('tr', null, [
+          date,
+          createProgramCell(r[1], pg.columns[1], special),
           el('td', { class: 'landing__time', 'data-label': pg.columns[2], text: r[2] }),
-        ])
-      )
+        ]);
+      })
     ),
   ]);
   inner.appendChild(

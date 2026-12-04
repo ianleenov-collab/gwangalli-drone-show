@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { schedule, nextShowState, nextShowCard, nextChangeAt, programRows, dateLabel, stateKey, NO_TIME_TEXT } from '../src/config/schedule.js';
 import copyLanding from '../src/config/copy.landing.js';
+import { mountLanding } from '../src/landing/landing.js';
 import { copy } from '../src/config/copy.js';
 import { createNextShowCard, cardVisibleAt } from '../src/ui/next-show.js';
 import { programs, programById } from '../src/show/programs.js';
@@ -26,7 +27,7 @@ check('metadata: title, descriptions and image alt match the requested copy', ()
   const html = require_index();
   const tags = [...html.matchAll(/<meta\s+[^>]*>/g)].map(m => m[0]);
   const meta = key => tags.find(tag => tag.includes('name="' + key + '"') || tag.includes('property="' + key + '"'))?.match(/content="([^"]*)"/)?.[1];
-  const description = '광안리해변, 10~2월 매주 토요일 19:00·21:00, 무료. 드론 대형 체험과 12월 공연 일정·관람 정보. Parallax 제1회 해커톤 출품작.';
+  const description = '광안리해변, 매주 토요일 19:00·21:00, 무료. 드론 대형 체험과 12월 공연 일정·관람 정보. Parallax 제1회 해커톤 출품작.';
   assert.equal(html.match(/<title>([^<]*)<\/title>/)?.[1], '광안리 M 드론라이트쇼');
   assert.equal(meta('description'), description);
   assert.equal(meta('og:title'), '광안리 M 드론라이트쇼');
@@ -41,14 +42,24 @@ check('metadata and screen copy contain no drone count or unofficial label', () 
   cards.push(nextShowCard(st('2026-12-05T19:05:00')), nextShowCard(st('2027-01-01T00:00:00')));
   assert.doesNotMatch(require_index() + JSON.stringify([copy, copyLanding, cards]), /1,000|비공식/);
 });
+check('screen copy, metadata and fallback HTML contain no 10~2월', () => {
+  assert.doesNotMatch(require_index() + JSON.stringify([copy, copyLanding]), /10~2월/);
+});
+check('hero facts and viewing information match the requested copy', () => {
+  const facts = '광안리해변 · 매주 토요일 19:00, 21:00 · 무료';
+  assert.equal(copy.hero.facts, facts);
+  assert.equal(require_index().match(/<p class="hero-facts" data-copy="hero.facts">([^<]*)<\/p>/)?.[1], facts);
+  assert.equal(copyLanding.check.items.find(item => item.term === '시간').desc, '매주 토요일 19:00, 21:00');
+  assert.equal(copyLanding.check.items.find(item => item.term === '진행 여부').desc, '하루 전이나 당일 취소·지연 가능, 공식 누리집 공지');
+});
 check('NO_TIME_TEXT uses the requested label', () => {
   assert.equal(NO_TIME_TEXT, '시각 안내 없음');
 });
-check('schedule data: ISO dates, KST times, 12/31 time is null', () => {
+check('schedule data: ISO dates, KST times, 12/31 23:50 once', () => {
   assert.equal(schedule.length, 5);
   for (const s of schedule) assert.match(s.date, /^2026-12-\d\d$/);
   assert.deepEqual(schedule[0].times, ['19:00', '21:00']);
-  assert.equal(schedule[4].date, '2026-12-31'); assert.equal(schedule[4].times, null);
+  assert.equal(schedule[4].date, '2026-12-31'); assert.deepEqual(schedule[4].times, ['23:50']);
 });
 check('12/3 20:00 -> upcoming 12/5 19:00', () => {
   const s = st('2026-12-03T20:00:00');
@@ -68,15 +79,19 @@ check('12/5 21:12 and 12/6 -> next show 12/12 19:00', () => {
     const s = st(t); assert.equal(s.show.date, '2026-12-12'); assert.equal(s.session.time, '19:00');
   }
 });
-check('12/31 with null time: upcoming, session null, until the end of that Korea-time date', () => {
-  for (const t of ['2026-12-27T09:00:00', '2026-12-31T00:00:00', '2026-12-31T23:59:59']) {
-    const s = st(t); assert.equal(s.kind, 'upcoming'); assert.equal(s.show.date, '2026-12-31'); assert.equal(s.session, null);
+check('12/26 21:12 through 12/31 23:49:59 -> upcoming 12/31 23:50', () => {
+  for (const t of ['2026-12-26T21:12:00', '2026-12-27T09:00:00', '2026-12-31T00:00:00', '2026-12-31T23:49:59']) {
+    const s = st(t); assert.equal(s.kind, 'upcoming'); assert.equal(s.show.date, '2026-12-31'); assert.equal(s.session.time, '23:50');
+    assert.equal(nextShowCard(s).text, '다음 공연 12/31(목) 23:50 「2027 카운트다운 with 레이저쇼」');
   }
-  const c = nextShowCard(st('2026-12-27T09:00:00'), 'x');
-  assert.ok(c.text.includes('12/31(목)') && c.text.includes('시각 안내 없음') && c.text.includes('2027 카운트다운'));
 });
-check('2027-01-01 -> after; card points to the official site', () => {
-  const s = st('2027-01-01T00:00:00'); assert.equal(s.kind, 'after'); assert.equal(s.show, null);
+check('12/31 23:50 through 2027-01-01 00:01:59 -> now', () => {
+  for (const t of ['2026-12-31T23:50:00', '2026-12-31T23:59:59', '2027-01-01T00:00:00', '2027-01-01T00:01:59']) {
+    const s = st(t); assert.equal(s.kind, 'now'); assert.equal(s.show.date, '2026-12-31'); assert.equal(s.session.time, '23:50');
+  }
+});
+check('2027-01-01 00:02 -> after; card points to the official site', () => {
+  const s = st('2027-01-01T00:02:00'); assert.equal(s.kind, 'after'); assert.equal(s.show, null);
   const c = nextShowCard(s, copyLanding.visit.linkHref);
   assert.equal(c.href, copyLanding.visit.linkHref); assert.ok(c.external); assert.ok(c.text.includes('1월'));
 });
@@ -107,11 +122,12 @@ check('nextChangeAt: 12/3 20:00 -> 12/5 19:00; 19:05 -> 19:12; 19:20 -> 21:00', 
   assert.equal(chg('2026-12-05T19:20:00'), kst('2026-12-05T21:00:00'));
   assert.equal(chg('2026-12-05T21:12:00'), kst('2026-12-12T19:00:00'));
 });
-check('nextChangeAt: 12/31 without time changes at the end of that Korea-time date; none after', () => {
-  assert.equal(chg('2026-12-26T21:12:00'), kst('2027-01-01T00:00:00'));
-  assert.equal(chg('2026-12-31T12:00:00'), kst('2027-01-01T00:00:00'));
+check('nextChangeAt: 12/31 starts at 23:50 and ends at 2027-01-01 00:02; none after', () => {
+  assert.equal(chg('2026-12-26T21:12:00'), kst('2026-12-31T23:50:00'));
+  assert.equal(chg('2026-12-31T12:00:00'), kst('2026-12-31T23:50:00'));
   assert.equal(chg('2026-12-26T21:05:00'), kst('2026-12-26T21:12:00'));
-  assert.equal(nextChangeAt(at('2027-01-01T00:00:00')), null);
+  for (const t of ['2026-12-31T23:50:00', '2027-01-01T00:01:59']) assert.equal(chg(t), kst('2027-01-01T00:02:00'));
+  assert.equal(nextChangeAt(at('2027-01-01T00:02:00')), null);
   assert.equal(nextChangeAt(at('2027-03-01T00:00:00')), null);
 });
 check('nextChangeAt: state differs right at it and is the same one ms before, over the whole month', () => {
@@ -131,7 +147,7 @@ check('nextChangeAt does not depend on the machine time zone', () => {
     assert.equal(r.status, 0, r.stderr); return r.stdout.trim();
   });
   assert.equal(new Set(results).size, 1);
-  assert.equal(results[0], JSON.stringify(['2026-12-05T10:00:00.000Z', '2026-12-05T10:12:00.000Z', '2026-12-31T15:00:00.000Z', null]));
+  assert.equal(results[0], JSON.stringify(['2026-12-05T10:00:00.000Z', '2026-12-05T10:12:00.000Z', '2026-12-31T14:50:00.000Z', null]));
 });
 check('card wiring: timer switches upcoming -> now -> upcoming -> after without any render call', () => {
   const mk = tag => ({ tag, children: [], attrs: {}, textContent: '', className: '',
@@ -163,7 +179,7 @@ check('card wiring: timer switches upcoming -> now -> upcoming -> after without 
   clockMs = at('2026-12-06T10:00:00').getTime(); vis();
   assert.equal([...timers.values()][0].ms, 6 * 3600000);
   // after the last session nothing is scheduled
-  clockMs = at('2027-01-01T00:00:00').getTime(); vis();
+  clockMs = at('2027-01-01T00:02:00').getTime(); vis();
   assert.equal(timers.size, 0); assert.ok(span.textContent.includes('끝났습니다'));
   stop(); assert.equal(listeners.length, 0);
 });
@@ -171,8 +187,99 @@ check('table rows and card come from the same schedule data', () => {
   assert.deepEqual(copyLanding.program.rows, programRows(schedule));
   assert.equal(copyLanding.program.rows.length, schedule.length);
   assert.deepEqual(copyLanding.program.rows[0], ['12/5(토)', schedule[0].title, '19:00, 21:00']);
-  assert.deepEqual(copyLanding.program.rows[4], ['12/31(목)', '2027 카운트다운', '시각 안내 없음']);
+  assert.deepEqual(copyLanding.program.rows[2], ['12/19(토)', '호빵맨의 겨울빵학 in 광안리 with 레이저쇼', '19:00, 21:00']);
+  assert.deepEqual(copyLanding.program.rows[4], ['12/31(목)', '2027 카운트다운 with 레이저쇼', '23:50']);
   for (const s of schedule) assert.ok(nextShowCard({ kind: 'upcoming', show: s, session: s.times ? { index: 0 } : null }).text.includes(s.title));
+});
+check('landing: December dates and program titles keep their text with poster highlights', () => {
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const mk = tag => ({ tag, children: [], attrs: {},
+    classList: { add() {} },
+    querySelectorAll() { return []; },
+    get textContent() { return this.children.map(child => child.textContent).join(''); },
+    set textContent(value) { this.children = [{ textContent: value }]; },
+    appendChild(child) { this.children.push(child); },
+    setAttribute(key, value) { this.attrs[key] = value; },
+  });
+  globalThis.document = { createElement: mk, createTextNode: text => ({ textContent: text }) };
+  globalThis.window = { matchMedia: () => ({ matches: true }) };
+  try {
+    const root = mk('div');
+    mountLanding(root, copyLanding);
+    const table = root.children[1].children[0].children[1].children[0];
+    assert.equal(table.attrs.class, 'landing__table landing__table--program');
+    const rows = table.children[2].children;
+    assert.equal(rows.length, 5);
+    const laserDates = ['2026-12-05', '2026-12-19', '2026-12-31'];
+    const plainDates = ['2026-12-12', '2026-12-26'];
+    assert.deepEqual(schedule.map(show => show.date).sort(), [...laserDates, ...plainDates].sort());
+    for (const [index, row] of copyLanding.program.rows.entries()) {
+      const [date, cell, time] = rows[index].children;
+      const special = schedule[index].date === '2026-12-31';
+      const days = date.children.filter(child => child.attrs?.class?.split(' ').includes('landing__day'));
+      assert.equal(date.tag, 'td');
+      assert.equal(date.attrs.class, 'landing__date');
+      assert.equal(date.attrs['data-label'], copyLanding.program.columns[0]);
+      assert.equal(date.textContent, row[0]);
+      assert.equal(days.length, 1);
+      assert.equal(days[0].tag, 'span');
+      assert.equal(days[0].textContent, special ? '(목)' : '(토)');
+      assert.equal(days[0].attrs.class, special ? 'landing__day landing__day--special' : 'landing__day');
+      assert.equal(date.children[0].tag, undefined);
+      assert.equal(date.children[0].textContent, row[0].slice(0, row[0].indexOf('(')));
+      assert.equal(time.textContent, row[2]);
+      const titles = cell.children.filter(child => child.attrs?.class === 'landing__special');
+      assert.equal(titles.length, special ? 1 : 0);
+      for (const title of titles) {
+        assert.equal(title.tag, 'span');
+        assert.equal(title.textContent, '2027 카운트다운');
+      }
+      const spans = cell.children.filter(child => child.attrs?.class === 'landing__laser');
+      assert.equal(cell.tag, 'td');
+      assert.equal(cell.attrs.class, 'landing__prog');
+      assert.equal(cell.attrs['data-label'], copyLanding.program.columns[1]);
+      assert.equal(cell.textContent, schedule[index].title);
+      assert.equal(cell.textContent, row[1]);
+      assert.equal(spans.length, laserDates.includes(schedule[index].date) ? 1 : 0);
+      for (const span of spans) {
+        assert.equal(span.tag, 'span');
+        assert.equal(span.textContent, '레이저쇼');
+      }
+      for (const child of cell.children.filter(child => !spans.includes(child) && !titles.includes(child))) assert.equal(child.tag, undefined);
+    }
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
+});
+check('landing: laser styling changes only color and weight 700 with no italic, background or border', () => {
+  const css = readFileSync(new URL('../src/landing/landing.css', import.meta.url), 'utf8');
+  const tokens = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
+  assert.equal(css.match(/\.landing__laser\s*\{([^}]*)\}/)?.[1].trim().replace(/\r\n/g, '\n'), 'color: var(--color-laser, #5CE1E6);\n  font-weight: 700;');
+  assert.match(tokens, /--color-laser: #5CE1E6;/);
+});
+check('landing: poster colors and weights apply before all viewport rules', () => {
+  const css = readFileSync(new URL('../src/landing/landing.css', import.meta.url), 'utf8');
+  const tokens = readFileSync(new URL('../src/styles/tokens.css', import.meta.url), 'utf8');
+  const shared = css.split('@media')[0];
+  const rules = [
+    ['.landing__table--program .landing__date', 'font-weight: 700;'],
+    ['.landing__table--program .landing__prog', 'font-weight: 600;'],
+    ['.landing__day', 'color: var(--color-day, #F8E028);'],
+    ['.landing__day--special', 'color: var(--color-special, #F89800);'],
+    ['.landing__special', 'color: var(--color-special, #F89800); font-weight: 700;'],
+  ];
+  for (const [selector, declarations] of rules) {
+    const blocks = css.split(selector + ' {').slice(1).map(part => part.split('}')[0].trim().replace(/\s+/g, ' '));
+    assert.ok(shared.includes(selector + ' {'));
+    assert.equal(blocks[0], declarations);
+    for (const block of blocks.slice(1)) assert.doesNotMatch(block, /color:|font-weight:|font:/);
+  }
+  assert.match(tokens, /--color-day: #F8E028;/);
+  assert.match(tokens, /--color-special: #F89800;/);
 });
 check('footer: notice and sources contain the requested copy in two groups', () => {
   assert.deepEqual(Object.keys(copyLanding.footer), ['notice', 'sources']);

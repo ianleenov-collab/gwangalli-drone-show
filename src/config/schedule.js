@@ -7,9 +7,9 @@ export const NO_TIME_TEXT = '시각 안내 없음';
 export const schedule = Object.freeze([
   { date: '2026-12-05', times: ['19:00', '21:00'], title: '푸른 심해의 비밀 with 레이저쇼', place: PLACE },
   { date: '2026-12-12', times: ['19:00', '21:00'], title: '얼음왕국: 사라진 태양', place: PLACE },
-  { date: '2026-12-19', times: ['19:00', '21:00'], title: '호빵맨의 겨울빵학 in광안리 with 레이저쇼', place: PLACE },
+  { date: '2026-12-19', times: ['19:00', '21:00'], title: '호빵맨의 겨울빵학 in 광안리 with 레이저쇼', place: PLACE },
   { date: '2026-12-26', times: ['19:00', '21:00'], title: '산타와 친구들, 미션 클리어!', place: PLACE },
-  { date: '2026-12-31', times: null, title: '2027 카운트다운', place: PLACE },
+  { date: '2026-12-31', times: ['23:50'], title: '2027 카운트다운 with 레이저쇼', place: PLACE },
 ].map(s => Object.freeze(s)));
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];

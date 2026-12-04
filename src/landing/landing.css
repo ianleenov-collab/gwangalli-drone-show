@@ -112,6 +112,32 @@
   white-space: nowrap;
 }
 
+.landing__table--program .landing__date {
+  font-weight: 700;
+}
+
+.landing__table--program .landing__prog {
+  font-weight: 600;
+}
+
+.landing__day {
+  color: var(--color-day, #F8E028);
+}
+
+.landing__day--special {
+  color: var(--color-special, #F89800);
+}
+
+.landing__special {
+  color: var(--color-special, #F89800);
+  font-weight: 700;
+}
+
+.landing__laser {
+  color: var(--color-laser, #5CE1E6);
+  font-weight: 700;
+}
+
 .landing__sr {
   position: absolute;
   width: 1px;

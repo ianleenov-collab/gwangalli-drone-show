@@ -7,6 +7,9 @@
   --color-led-warm: #FFE9B8;
   --color-line: #26304A;
   --color-link: #8FC7FF;
+  --color-laser: #5CE1E6;
+  --color-day: #F8E028;
+  --color-special: #F89800;
   --color-scrim: rgba(7, 11, 20, 0.62); /* local backing of any text over the 3D scene: no border, blur or shadow */
 
   --font-body: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
