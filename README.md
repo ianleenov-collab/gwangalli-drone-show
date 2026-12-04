@@ -48,5 +48,5 @@ npm run build   # 배포용 빌드
 
 ## 출처·오픈소스
 
-- 공연 정보: 광안리 M 드론라이트쇼 공식 누리집, 부산시 안내
+- 공연 정보: 광안리 M 드론라이트쇼 공식 누리집
 - three.js (MIT), Pretendard (SIL OFL). 라이선스 전문은 public/licenses

@@ -29,8 +29,6 @@ export default {
       [
         '출처: ',
         { text: '광안리 M 드론라이트쇼 공식 누리집', href: 'https://www.gwangallimdrone.co.kr/' },
-        ' · ',
-        { text: '부산시 안내', href: 'https://www.busan.go.kr/eng/bsnews01/1763224' },
       ],
       [
         '오픈소스: ',

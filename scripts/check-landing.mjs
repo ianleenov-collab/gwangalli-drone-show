@@ -288,19 +288,21 @@ check('footer: notice and sources contain the requested copy in two groups', () 
   ]);
   const lines = copyLanding.footer.sources.map(line => line.map(item => typeof item === 'string' ? item : item.text).join(''));
   assert.deepEqual(lines, [
-    '출처: 광안리 M 드론라이트쇼 공식 누리집 · 부산시 안내',
+    '출처: 광안리 M 드론라이트쇼 공식 누리집',
     '오픈소스: three.js (MIT) · Pretendard (SIL OFL)',
   ]);
   assert.doesNotMatch(JSON.stringify(copyLanding), /1,000대|사용한 것/);
 });
-check('footer: both sources and both open-source licenses have links', () => {
+check('footer: official source and both open-source licenses have links', () => {
   const links = copyLanding.footer.sources.flat().filter(item => typeof item !== 'string');
   assert.deepEqual(links.map(item => item.href), [
     'https://www.gwangallimdrone.co.kr/',
-    'https://www.busan.go.kr/eng/bsnews01/1763224',
     'https://github.com/mrdoob/three.js/blob/dev/LICENSE',
     'https://github.com/orioncactus/pretendard/blob/main/LICENSE',
   ]);
+});
+check('footer: 부산시 안내 is absent from screen copy', () => {
+  assert.doesNotMatch(JSON.stringify(copyLanding), /busan\.go\.kr|부산시 안내/);
 });
 check('landing: both table notes are removed and the official visit link stays', () => {
   assert.equal('note' in copyLanding.program, false);
