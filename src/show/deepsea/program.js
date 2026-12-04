@@ -2,22 +2,19 @@
 import { cue, createProgram } from '../score.js';
 import { hexToRgb } from '../../config/show.js';
 import { deepsea } from './data.js';
-import { createDeepseaMotion } from './motion.js';
+import { createDeepseaMotion, beatExtremes } from './motion.js';
 import { createDeepseaLights } from './lights.js';
 import { CUES, LASER_CUES, staggerKeys } from './cues.js';
 import { T, COLORS, WHALE, WINDOWS, JELLY } from './constants.js';
 
 const luminance = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
-// Seconds the camera envelope must include besides every 0.5 s: breach apex, band exit/entry, tail and fin
+// Seconds the camera envelope must include besides every 0.5 s: whale path keys, band exit/entry, tail, fin and flex
 // extremes, jelly full contraction and full relaxation, final-whale tail and fin extremes.
 function requiredSec(motion) {
-  const out = [WHALE.keys.find(k => k.p[1] === Math.max(...WHALE.keys.map(q => q.p[1]))).t, ...motion.whale.events.map(e => e.t)];
-  const [w0, w1] = WINDOWS.whale, half = WHALE.beatPeriod / 2;
-  for (let t = w0 + WHALE.beatPeriod / 4; t < w1; t += half) out.push(t);                       // tail extremes
-  for (let t = w0 + WHALE.beatPeriod * (.25 - WHALE.finPhase); t < w1; t += half) if (t > w0) out.push(t); // fin extremes
+  const out = [...WHALE.keys.map(k => k.t), ...motion.whale.events.map(e => e.t)];                     // path keys (dip, launch, apex), band events
+  out.push(...beatExtremes(motion.whale.rig, WINDOWS.whale[0], WINDOWS.whale[0], WINDOWS.whale[1]));  // tail, fin, flex extremes
   for (let t = WINDOWS.jelly[0]; t <= WINDOWS.jelly[1]; t += JELLY.period / 2) out.push(t);       // jelly relaxed / contracted
-  for (let t = WINDOWS.final[0] + WHALE.beatPeriod / 4; t < WINDOWS.final[1]; t += half) out.push(t);  // final tail extremes
-  for (let t = WINDOWS.final[0] + half; t < WINDOWS.final[1]; t += half) out.push(t);                         // final fin extremes
+  out.push(...beatExtremes(motion.final.rig, WINDOWS.final[0], WINDOWS.final[0], WINDOWS.final[1]));  // final whale beat extremes
   return out.sort((a, b) => a - b);
 }
 // Program plus its motion and lights (checks and previews use them directly).

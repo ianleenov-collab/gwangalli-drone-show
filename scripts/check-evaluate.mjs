@@ -9,6 +9,7 @@ import { eases, hash01 } from '../src/show/math.js';
 import { spinAngle as spinCurve, prepareSpin } from '../src/show/spin.js';
 import { solid, composeLight } from '../src/show/lights.js';
 import { programs, programById, programFromSearch, DEFAULT_PROGRAM_ID } from '../src/show/programs.js';
+import { createCountdownProgram } from '../src/show/countdown.js';
 import { createClock as createProgramClock, applyDebugTime } from '../src/time/clock.js';
 import { createProgramSelection } from '../src/time/selection.js';
 import { cameraPose, allocCameraPose, createRig, formationDistance as distanceOf, programFits } from '../src/camera/rig.js';
@@ -44,7 +45,8 @@ const snapshot=f=>arrays.map(key=>Array.from(f[key]));
 const wakeStart=score.find(c=>c.id==='wake').startSec,origin=show.counts.wakeOriginIndex;
 function titleFixture() {
   const hero={classes:new Set(),classList:{toggle:(name,on)=>on?hero.classes.add(name):hero.classes.delete(name)}};
-  return {hero,title:createTitle(hero)};
+  const line={classes:new Set(),textContent:'',classList:{toggle:(name,on)=>on?line.classes.add(name):line.classes.delete(name)}};
+  return {hero,line,title:createTitle(hero,line,copy.hero.title)};
 }
 check('same second -> identical positions/colors/brightness/scales; different evaluation orders',()=>{
   const reference=new Map(samples.map(t=>[t,snapshot(evaluateShow(t))]));
@@ -258,6 +260,22 @@ check('title: shown at 0 s while paused, fades as soon as playback starts or tim
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
   assert.ok(main.includes('title.update(f,clock.playing)'));
 });
+check('title: collapsed line is shown exactly when the hero is faded and names the current program',()=>{
+  const {hero,line,title}=titleFixture();
+  for(const [sec,playing] of [[0,false],[0,true],[5,false],[0,false],[30,true]]) {
+    title.update(evaluateShow(sec),playing);assert.equal(line.classes.has('is-shown'),hero.classes.has('is-faded'));
+  }
+  for(const program of programs) {
+    title.setProgram(program.label);
+    assert.ok(line.textContent.includes(program.label)&&line.textContent.startsWith(copy.hero.title));
+  }
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  assert.ok(/onProgramChange\(\(\)=>\{title\.setProgram\(selection\.program\.label\)/.test(main));
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  assert.ok(/id="hero-line" aria-hidden="true"/.test(html));
+  const css=readFileSync(new URL('../src/styles/experience.css',import.meta.url),'utf8');
+  assert.ok(/\.no-gl[^{]*\.hero-line/.test(css)&&/prefers-reduced-motion[^}]*\.hero-line \{ transition: none/.test(css));
+});
 check('existing landing mounts its program table, visit information, and footer without WebGL',()=>{
   // Minimal element surface used by mountLanding; no browser package or server required.
   class Element {
@@ -285,7 +303,7 @@ check('existing landing mounts its program table, visit information, and footer 
     assert.ok(nodes.some(n=>n.textContent===copyLanding.program.title));
     assert.ok(nodes.some(n=>n.textContent===copyLanding.check.title));
     assert.equal(nodes.filter(n=>n.tag==='footer').length,1);
-    assert.deepEqual(nodes.find(n=>n.tag==='footer').children.map(column=>column.children.length),[2,1,3]);
+    assert.deepEqual(nodes.find(n=>n.tag==='footer').children.map(column=>column.children.length),[2,1,1]);
   } finally {globalThis.document=previousDocument;globalThis.window=previousWindow;}
 });
 check('nearest-pair minimum distance: independently recompute 40 shared-ease steps per transition',()=>{
@@ -479,7 +497,7 @@ check('camera: per-cue framing fills the screen (2026 >=55% width at 19 s, hourg
   const height=(Math.max(...h)-Math.min(...h))/2;assert.ok(height>=.55,'hourglass height '+height);
   console.log('Framing: 2026 width '+width.toFixed(3)+', hourglass height '+height.toFixed(3));
 });
-check('rig: a drag during a view blend or the scripted 12 s handover does not jump the displayed camera',()=>{
+check('rig: a drag during a view blend or the scripted 29 s handover does not jump the displayed camera',()=>{
   const dist=(a,b)=>Math.hypot(...a.position.map((v,k)=>v-b.position[k]));
   // 대형 -> 해변 blend at 26 s and back, drag 0.3 s in (real-time blending on).
   for(const [from,to] of [['formationOblique','beachFront'],['beachFront','formationOblique']]) {
@@ -490,12 +508,12 @@ check('rig: a drag during a view blend or the scripted 12 s handover does not ju
     assert.ok(dist(before,after)<1,from+'->'+to+' blend drag jump '+dist(before,after));
     assert.equal(rig.blending,true);
   }
-  // Scripted beach -> formation handover at 12 s: 1 px drag 0.1..0.5 s into the real-time blend.
+  // Scripted beach -> formation handover at 29 s (burst): 1 px drag 0.1..0.5 s into the real-time blend.
   for(const [aspect,ms] of [[16/9,100],[16/9,300],[390/844,300],[16/9,500]]) {
     let stamp=0;const rig=createRig({now:()=>stamp});
-    rig.update(evaluateShow(11.98),aspect);stamp=16;rig.update(evaluateShow(12),aspect);
-    stamp=16+ms;const before=rig.update(evaluateShow(12+ms/1000),aspect,allocCameraPose());assert.equal(rig.blending,true);
-    rig.rotate(1,0);const after=rig.update(evaluateShow(12+ms/1000),aspect,allocCameraPose());
+    rig.update(evaluateShow(28.98),aspect);stamp=16;rig.update(evaluateShow(29),aspect);
+    stamp=16+ms;const before=rig.update(evaluateShow(29+ms/1000),aspect,allocCameraPose());assert.equal(rig.blending,true);
+    rig.rotate(1,0);const after=rig.update(evaluateShow(29+ms/1000),aspect,allocCameraPose());
     assert.ok(dist(before,after)<1,`handover ${ms} ms jump `+dist(before,after));
     assert.ok(Math.abs(after.fov-before.fov)<1);assert.equal(rig.view,'formationOblique');
   }
@@ -519,38 +537,47 @@ check('rig: resizing a low manual orbit keeps the camera above the sea',()=>{
 check('rig: drag/zoom override cues; recommendation restores current and future scripted presets',()=>{
   for(const action of [rig=>rig.rotate(20,0),rig=>rig.zoom(.1)]) {
     const rig=createRig({reducedMotion:true});rig.update(evaluateShow(9),16/9);action(rig);
-    rig.update(evaluateShow(18),16/9);assert.equal(rig.view,'beachFront');assert.equal(rig.automatic,false);
-    rig.recommend();rig.update(evaluateShow(18),16/9);assert.equal(rig.view,'formationOblique');assert.equal(rig.automatic,true);
+    rig.update(evaluateShow(31),16/9);assert.equal(rig.view,'beachFront');assert.equal(rig.automatic,false);
+    rig.recommend();rig.update(evaluateShow(31),16/9);assert.equal(rig.view,'formationOblique');assert.equal(rig.automatic,true);
     rig.update(evaluateShow(44),16/9);assert.equal(rig.view,'beachFront');
+    rig.update(evaluateShow(18),16/9);assert.equal(rig.view,'beachFront');
     rig.update(evaluateShow(31),16/9);assert.equal(rig.view,'formationOblique');
   }
 });
 check('rig: 0.6s view blending uses real time while show is paused; no evaluated data changes',()=>{
-  let stamp=0;const rig=createRig({now:()=>stamp}),frame=evaluateShow(18),before=snapshot(frame);
+  let stamp=0;const rig=createRig({now:()=>stamp}),frame=evaluateShow(31),before=snapshot(frame);
   const start=rig.update(frame,16/9);rig.select('beachFront');
   assert.deepEqual(rig.update(frame,16/9).position,start.position);
   stamp=300;const middle=rig.update(frame,16/9);assert.equal(rig.blending,true);
   stamp=600;const end=rig.update(frame,16/9);assert.equal(rig.blending,false);
   end.position.forEach((v,i)=>near(middle.position[i],(start.position[i]+v)/2));
   near(end.position[0],0);near(end.position[1],show.audience.eye);near(end.position[2],260);
-  assert.deepEqual(snapshot(frame),before);assert.equal(frame.sec,18);
+  assert.deepEqual(snapshot(frame),before);assert.equal(frame.sec,31);
   stamp=1000;rig.update(evaluateShow(9),16/9);rig.recommend();rig.update(evaluateShow(9),16/9);
   stamp=1600;rig.update(evaluateShow(9),16/9);assert.equal(rig.blending,false);
-  rig.update(evaluateShow(11),16/9);assert.equal(rig.blending,false);
-  // The scripted beach -> formation handover at 12 s blends in real time from the displayed beach pose.
-  const beach=rig.update(evaluateShow(11.99),16/9,allocCameraPose());
-  stamp=1616;const first=rig.update(evaluateShow(12.016),16/9,allocCameraPose());assert.equal(rig.blending,true);
+  rig.update(evaluateShow(28),16/9);assert.equal(rig.blending,false);
+  // The scripted beach -> formation handover at 29 s (burst) blends in real time from the displayed beach pose.
+  const beach=rig.update(evaluateShow(28.99),16/9,allocCameraPose());
+  stamp=1616;const first=rig.update(evaluateShow(29.016),16/9,allocCameraPose());assert.equal(rig.blending,true);
   assert.ok(Math.hypot(...first.position.map((v,k)=>v-beach.position[k]))<5);assert.ok(Math.abs(first.fov-beach.fov)<1);
-  const target=cameraPose('formationOblique',evaluateShow(12.616),undefined,16/9);
-  stamp=2216;const settled=rig.update(evaluateShow(12.616),16/9,allocCameraPose());assert.equal(rig.blending,false);
+  const target=cameraPose('formationOblique',evaluateShow(29.616),undefined,16/9);
+  stamp=2216;const settled=rig.update(evaluateShow(29.616),16/9,allocCameraPose());assert.equal(rig.blending,false);
   for(let k=0;k<3;k++)near(settled.position[k],target.position[k],1e-6);near(settled.fov,target.fov,1e-6);
+});
+check('rig: switching prefers-reduced-motion while viewing ends a running blend and later handovers follow the new setting',()=>{
+  let stamp=0;const rig=createRig({now:()=>stamp});
+  rig.update(evaluateShow(28.98),16/9);stamp=16;rig.update(evaluateShow(29),16/9);
+  stamp=200;rig.update(evaluateShow(29.2),16/9);assert.equal(rig.blending,true);
+  rig.setReducedMotion(true);assert.equal(rig.blending,false);
+  stamp=300;rig.update(evaluateShow(36.98),16/9);stamp=316;rig.update(evaluateShow(37),16/9);assert.equal(rig.blending,false);assert.equal(rig.view,'beachFront');
+  rig.setReducedMotion(false);rig.select('formationOblique');stamp=400;rig.update(evaluateShow(37.1),16/9);assert.equal(rig.blending,true);
 });
 check('rig: reduced motion hands over from the beach to the formation view instantly; zoom leaves evaluated positions intact',()=>{
   const rig=createRig({reducedMotion:true});
-  for(const sec of [0,5,11.99,12,16,28,34,41,44]){
+  for(const sec of [0,5,11.99,12,16,28,28.99,29,34,36.99,37,41,44]){
     const frame=evaluateShow(sec),before=snapshot(frame),pose=rig.update(frame,16/9,allocCameraPose());
     const expected=cameraPose(frame.cameraPreset,frame,undefined,16/9);
-    assert.equal(rig.blending,false);assert.equal(rig.view,sec<12||sec>=42?'beachFront':'formationOblique');
+    assert.equal(rig.blending,false);assert.equal(rig.view,sec>=29&&sec<37?'formationOblique':'beachFront');
     for(let k=0;k<3;k++)near(pose.position[k],expected.position[k],1e-9);near(pose.fov,expected.fov,1e-9);
     assert.deepEqual(snapshot(frame),before);
   }
@@ -680,14 +707,14 @@ check('temperature: slider changes uploaded white only; evaluateShow arrays and 
   }
   for(const rgb of [[1,.4,.1],[.2,.9,.8]])assert.deepEqual(displayedColor(...rgb,2700),rgb);
 });
-check('render: warm white and teal front luminance match; 2027 back layers stay at 40%; sunrise gradient stays saturated',()=>{
+check('render: warm white and teal front luminance match; 2027 back layers keep their configured dim level; sunrise gradient stays saturated',()=>{
   const scene=new THREE.Scene(),drones=createDrones(scene,{}),a=scene.children[0].geometry.attributes;
   const lum=(i)=>{
     const j=i*3,c=a.aColor.array;return (.2126*c[j]+.7152*c[j+1]+.0722*c[j+2])*a.aBrightness.array[i]*a.aGain.array[i];
   };
   drones.update(evaluateShow(18));const front=meta.sectorIndices.CENTER.find(i=>meta.parts.P_2026[i]==='front'),teal=lum(front);
   drones.update(evaluateShow(41));near(lum(416),teal);
-  const back=meta.layers.P_2027.findIndex(layer=>layer==='back');near(lum(back)/lum(416),.4);
+  const back=meta.layers.P_2027.findIndex(layer=>layer==='back');near(lum(back)/lum(416),poseParts.P_2027.back.brightness);
   const sunrise=evaluateShow(35);drones.update(sunrise);
   assert.deepEqual(Array.from(a.aColor.array),Array.from(sunrise.colors));
   const active=meta.sectorIndices.CENTER,low=active.reduce((a,b)=>sunrise.positions[a*3+1]<sunrise.positions[b*3+1]?a:b);
@@ -748,7 +775,7 @@ const staggered=(sec,i)=>{
 };
 check('opening: 1.5 s ground hold on the sand, then a staggered takeoff; every position follows its own eased progress',()=>{
   assert.deepEqual(score.slice(0,4).map(c=>[c.id,c.startSec,c.endSec,c.moveSec,c.cameraPreset]),
-    [['ground',0,1.5,0,'beachFront'],['takeoff',1.5,7.5,6,'beachFront'],['wake',7.5,12,0,'beachFront'],['form2026',12,21,5,'formationOblique']]);
+    [['ground',0,1.5,0,'beachFront'],['takeoff',1.5,7.5,6,'beachFront'],['wake',7.5,12,0,'beachFront'],['form2026',12,21,5,'beachFront']]);
   assert.equal(takeoff.stagger.spread,.4);
   for(let i=0;i<meta.count;i++) {
     near(takeoff.stagger.delays[i],airDelay(i),1e-6);
@@ -763,7 +790,7 @@ check('opening: 1.5 s ground hold on the sand, then a staggered takeoff; every p
     }
   }
 });
-check('opening: lit drones at 0, 1, mid-takeoff, 8 and 12 s; dim warm white before the wake wave, full after it',()=>{
+check('opening: lit drones at 0, 1, mid-takeoff, 8 and 12 s; dim warm white before the wake wave, full as it passes, 45% once settled',()=>{
   const counts={},nonPark=meta.count-meta.sectorIndices.PARK.length;
   for(const sec of [0,1,(takeoff.startSec+takeoff.endSec)/2,8,12]) {
     const f=evaluateShow(sec),lit=Array.from(f.brightness).filter(v=>v>.01).length;
@@ -779,7 +806,9 @@ check('opening: lit drones at 0, 1, mid-takeoff, 8 and 12 s; dim warm white befo
     }
   }
   assert.equal(counts[0],nonPark);assert.equal(counts[12],nonPark);
-  const full=evaluateShow(12-1e-6);assert.ok(meta.sectorIndices.CENTER.every(i=>Math.abs(full.brightness[i]-1)<1e-6));
+  // Focus (E1): once the wave has passed, the whole grid rests at 45%; nothing stays bright before the 2026 shape.
+  const settled=evaluateShow(12-1e-6);
+  for(let i=0;i<meta.count;i++)if(meta.sectors[i]!=='PARK')near(settled.brightness[i],.45,1e-6);
   console.log('Opening lit drones: '+JSON.stringify(counts));
 });
 check('stagger: takeoff heights rise monotonically, positions are continuous inside the cue and at its boundaries, lower rows lead row by row',()=>{
@@ -831,7 +860,7 @@ check('stagger: generic per-cue mechanism; only the takeoff uses it; invalid del
   assert.ok(Math.sqrt(minimum)>=1.4,'staggered takeoff min distance '+Math.sqrt(minimum));
   console.log('Staggered takeoff min distance: '+Math.sqrt(minimum).toFixed(6)+' m');
 });
-check('opening: warm-white wake propagates outward from the origin at the configured wave speed, brightening dim drones',()=>{
+check('opening: warm-white wake propagates outward from the origin at the configured wave speed, brightening dim drones, then each settles to 45%',()=>{
   const start=poses.P_AIR.slice(origin*3,origin*3+3);
   for(const i of meta.sectorIndices.CENTER.filter(i=>i!==origin).slice(0,40)) {
     const distance=Math.hypot(...start.map((v,k)=>poses.P_AIR[i*3+k]-v)),arrival=wakeStart+distance/65;
@@ -840,6 +869,13 @@ check('opening: warm-white wake propagates outward from the origin at the config
     assert.ok(evaluateShow(arrival+.1).brightness[i]>.49);
     near(evaluateShow(arrival+.21).brightness[i],1);
     assert.deepEqual(Array.from(evaluateShow(arrival+.21).colors.slice(i*3,i*3+3)),Array.from(evaluateShow(wakeStart).colors.slice(origin*3,origin*3+3)));
+    // Full for 0.3 s after the wave, then an eased 1 s fall to 45% (never a step): at most 0.3 per 1/3 s.
+    if(arrival+1.35>=12)continue;
+    let previous=evaluateShow(arrival+.3).brightness[i];near(previous,1,1e-4);
+    for(let t=arrival+.3+1/12;t<arrival+1.35;t+=1/12) {
+      const b=evaluateShow(t).brightness[i];assert.ok(b<=previous+1e-6&&previous-b<.1,`settle step at ${t}`);previous=b;
+    }
+    near(evaluateShow(arrival+1.31).brightness[i],.45,1e-4);
   }
 });
 check('camera: the 0-12 s beach view frames every lit drone (automatic rig and preset, 1280x720, 390x844, 320x932); ground grid sits above the dock',()=>{
@@ -856,7 +892,19 @@ check('camera: the 0-12 s beach view frames every lit drone (automatic rig and p
     const air=litNdc(evaluateShow(11),cameraPose('beachFront',evaluateShow(11),undefined,aspect),aspect).map(p=>p.y);
     assert.ok(Math.max(...air)-Math.min(...air)>.3,'air grid too small');
   }
-  assert.equal(evaluateShow(12).cameraPreset,'formationOblique');
+  assert.equal(evaluateShow(12).cameraPreset,'beachFront');assert.equal(evaluateShow(29).cameraPreset,'formationOblique');
+});
+check('camera: every scripted beach-view second after 12 s (2026, hourglass, countdown, 2027) frames every lit drone at 1280x720, 390x844, 320x932',()=>{
+  const bad=[];
+  for(const [w,h] of [[1280,720],[390,844],[320,932]]) {
+    const aspect=w/h,rig=createRig({reducedMotion:true});
+    for(let sec=12;sec<60;sec+=.25) {
+      const frame=evaluateShow(sec);if(frame.cameraPreset!=='beachFront')continue;
+      const pose=rig.update(frame,aspect,allocCameraPose());
+      for(const p of litNdc(frame,pose,aspect)) if(!(Math.abs(p.x)<=1&&Math.abs(p.y)<=1&&p.z<1)){bad.push(`${sec.toFixed(2)} s ${w}x${h} x=${p.x.toFixed(2)} y=${p.y.toFixed(2)}`);break;}
+    }
+  }
+  assert.equal(bad.length,0,bad.slice(0,8).join(' | '));
 });
 check('laser: default off; switch off always hides; switch on only permits hold2027 and outro',()=>{
   const scene=new THREE.Scene(),lasers=createLasers(scene),beams=scene.getObjectByName('bridge-lasers');
@@ -1004,9 +1052,11 @@ check('pose parts: exact palette/brightness/size for both wireframes and hourgla
       hexToRgb(show.palette[spec.color]).forEach((v,k)=>near(frame.colors[i*3+k],v));
     }
   }
-  assert.deepEqual(show.wireframe2026.parts,{front:{color:'tealFront',brightness:1,size:1},depth:{color:'tealDepth',brightness:.55,size:.85},back:{color:'tealBack',brightness:.3,size:.75}});
-  assert.deepEqual(show.wireframe2027.parts.front,{color:'sunTop',brightness:1,size:1});
-  assert.deepEqual(show.wireframe2027.parts.back,{color:'tealFront',brightness:.4,size:.75});
+  // Focus lighting (E1): the subject parts stay at 1; supporting strokes, glass and frame are dim. Colors and sizes unchanged.
+  assert.deepEqual(show.wireframe2026.parts,{front:{color:'tealFront',brightness:1,size:1},depth:{color:'tealDepth',brightness:.25,size:.85},back:{color:'tealBack',brightness:.12,size:.75}});
+  assert.deepEqual(show.wireframe2027.parts,{front:{color:'sunTop',brightness:1,size:1},depth:{color:'tealDepth',brightness:.25,size:.85},back:{color:'tealFront',brightness:.12,size:.75},park:{color:'tealBack',brightness:0,size:1}});
+  assert.deepEqual(Object.fromEntries(Object.entries(show.hourglass.parts).map(([k,p])=>[k,[p.color,p.brightness,p.preBurst,p.size]])),
+    {glass:['tealDepth',.35,.75,.9],frame:['sunMiddle',.5,.9,1],sandTop:['burstGold',1,undefined,.9],sandBottom:['burstGold',1,undefined,.9],stream:['burstGold',1,undefined,.7],spare:['tealBack',0,undefined,1]});
   for(const sec of [0,8,29,32,35])assert.ok(evaluateShow(sec).scales.every(v=>v===1));
   for(let digit=5;digit>=1;digit--) {
     const lit=Array.from(evaluateShow(29-digit).brightness).filter(v=>v>0).length;
@@ -1014,6 +1064,82 @@ check('pose parts: exact palette/brightness/size for both wireframes and hourgla
     assert.equal(lit,counts.glass+counts.frame+counts.sandTop+stream+meta.digitMasks.LEFT[digit].length+meta.digitMasks.RIGHT[digit].length);
     console.log('Hourglass countdown '+digit+': '+lit+' lit');
   }
+});
+// E1 focus lighting: in each scene only the subject is bright (> .6); supporting strokes are dim and leftovers off.
+const BRIGHT=.6,litCounts=f=>{let lit=0,bright=0;for(const b of f.brightness){if(b>.05)lit++;if(b>BRIGHT)bright++;}return [lit,bright];};
+// Sunrise subject, recomputed from P_SUN heights: rim (u < .07), rows every 15 degrees of elevation (+/-2.7), crown (u > .995).
+const sunElevation=i=>Math.asin(Math.min(1,Math.max(0,(poses.P_SUN[i*3+1]-meta.sun.center[1])/meta.sun.radius)))*180/Math.PI;
+const onSunRow=i=>{const e=sunElevation(i);return e<Math.asin(.07)*180/Math.PI||e>Math.asin(.995)*180/Math.PI||[15,30,45,60,75].some(d=>Math.abs(e-d)<2.7);};
+check('focus: per scene the bright set (> .6) is the subject only; supporting strokes, glass and frame stay dim, leftovers off',()=>{
+  const side=i=>meta.sectors[i]==='LEFT'||meta.sectors[i]==='RIGHT',park=i=>meta.sectors[i]==='PARK';
+  // [label, seconds, subject, every subject drone must be bright, brightest non-subject drone]
+  const scenes=[
+    ['wake settled',[11,11.5,11.99],()=>false,false,.45],
+    ['2026',[14,16,18,20.9],i=>meta.parts.P_2026[i]==='front',true,.25],
+    ['hourglass/countdown',[22.6,23.5,24,25.5,26.5,27.9],i=>['sandTop','sandBottom','stream'].includes(meta.parts.P_HOURGLASS[i])||side(i),false,.5],
+    ['sunrise',[33.5,35,36.9],i=>!park(i)&&onSunRow(i),true,.2],
+    ['2027',[39,41.5,44,46,50,55,60],i=>meta.parts.P_2027[i]==='front',true,.25*1.15],
+  ];
+  const summary=[];
+  for(const [label,times,subject,allBright,dimMax] of scenes) for(const sec of times) {
+    const f=evaluateShow(sec);
+    for(let i=0;i<meta.count;i++) {
+      const b=f.brightness[i];
+      if(subject(i)){if(allBright)assert.ok(b>BRIGHT,`${label} ${sec} s: subject drone ${i} only ${b}`);}
+      else assert.ok(b<=dimMax+1e-6,`${label} ${sec} s: drone ${i} is not the subject but ${b}`);
+    }
+    if(sec===times[0])summary.push(label+' '+sec+' s '+litCounts(f).join('/'));
+  }
+  // The countdown digits are lit only through their mask; the hourglass sand sits at full brightness where it is.
+  const f=evaluateShow(26.5);
+  assert.ok(meta.digitMasks.LEFT[3].every(i=>f.brightness[i]===1)&&meta.digitMasks.RIGHT[3].every(i=>f.brightness[i]===1));
+  console.log('Focus lit / bright: '+summary.join(', '));
+});
+check('focus: sunrise keeps at most 500 drones bright in one fixed set; about a quarter of the rest dim, the others off',()=>{
+  const reference=Array.from(evaluateShow(33.5).brightness),nonPark=meta.count-meta.sectorIndices.PARK.length;
+  const bright=reference.filter(b=>b>BRIGHT).length,dim=reference.filter(b=>b>.05&&b<=BRIGHT).length;
+  assert.ok(bright>=300&&bright<=500,'sunrise bright '+bright);
+  assert.ok(Math.abs(dim-(nonPark-bright)*.25)<=(nonPark-bright)*.06,'sunrise dim '+dim);
+  assert.ok(reference.every(b=>b===0||Math.abs(b-.2)<1e-6||b===1));
+  // Fixed per drone: identical brightness every 1/12 s from the end of the fade-in to the cue end (drones still move until 34.5 s).
+  for(let t=33.5;t<37;t+=1/12)assert.deepEqual(Array.from(evaluateShow(t).brightness),reference,'sunrise flicker at '+t);
+  for(let t=32;t<37;t+=.1)assert.ok(litCounts(evaluateShow(t))[1]<=500,'sunrise bright at '+t);
+  console.log('Sunrise: '+bright+' bright, '+dim+' dim, '+(nonPark-bright-dim)+' off');
+});
+check('focus: lit counts (> .05, > .6) are deterministic for the same second, whatever ran before and on a freshly built program',()=>{
+  const times=[5,10,19,22,26,30,35,40,46,55],fresh=createCountdownProgram(),reference=times.map(t=>litCounts(evaluateShow(t)));
+  const out=allocFrame(),shuffled=[...times.filter((_,k)=>k%2),...times.filter((_,k)=>!(k%2))];
+  for(const order of [times,times.toReversed(),shuffled]) for(const t of order) {
+    assert.deepEqual(litCounts(evaluateShow(t,out)),reference[times.indexOf(t)],'shared buffer at '+t);
+    assert.deepEqual(litCounts(evaluateProgram(fresh,t)),reference[times.indexOf(t)],'fresh program at '+t);
+  }
+  console.log('Lit counts (> .05 / > .6): '+times.map((t,k)=>t+' s '+reference[k].join('/')).join(', '));
+});
+check('focus: glass and frame ease up to their preBurst level over the countdown\'s last second, so the 29 s switch-on stays small',()=>{
+  const parts=meta.parts.P_HOURGLASS;
+  for(const part of ['glass','frame']) {
+    const spec=poseParts.P_HOURGLASS[part],ids=meta.sectorIndices.CENTER.filter(i=>parts[i]===part);
+    for(const sec of [24,26,28])for(const i of ids)near(evaluateShow(sec).brightness[i],spec.brightness);
+    let previous=spec.brightness;
+    for(let t=28+1/12;t<29;t+=1/12){const b=evaluateShow(t).brightness[ids[0]];assert.ok(b>=previous-1e-6&&b-previous<.1,part+' step at '+t);previous=b;}
+    const end=evaluateShow(29-1e-6),burst=evaluateShow(29);
+    for(const i of ids){near(end.brightness[i],spec.preBurst,1e-4);assert.ok(burst.brightness[i]-end.brightness[i]<=.25+1e-4);}
+  }
+});
+check('photosensitive: no 1/3 s window changes > .5 on 25% of lit drones except the 29 s burst switch-on, which stays at its pre-E1 size',()=>{
+  const STEP=1/12,out=allocFrame(),times=[],bs=[];
+  for(let k=0;k*STEP<=60+1e-9;k++){times.push(Math.min(60,k*STEP));evaluateShow(times[k],out);bs.push(Float32Array.from(out.brightness));}
+  const other=[0,0],burst=[0,0];
+  for(let k=0;k<bs.length;k++)for(let d=1;d<=4&&k+d<bs.length;d++) {
+    let lit=0,big=0;
+    for(let i=0;i<meta.count;i++){const a=bs[k][i],b=bs[k+d][i];if(Math.max(a,b)>.05)lit++;if(Math.abs(a-b)>.5)big++;}
+    const share=lit?big/lit:0,slot=times[k]<29&&times[k+d]>=29?burst:other;
+    if(share>slot[0]){slot[0]=share;slot[1]=times[k];}
+  }
+  assert.ok(other[0]<.25,`flash share ${other[0]} at ${other[1]} s`);
+  // Before E1 the burst switch-on measured 27.4% (glass and frame were at .75/.9 when it fired).
+  assert.ok(burst[0]<=.275,`burst switch-on share ${burst[0]}`);
+  console.log(`Flash share: worst ${(other[0]*100).toFixed(1)}% at ${other[1].toFixed(2)} s; burst switch-on ${(burst[0]*100).toFixed(1)}% at ${burst[1].toFixed(2)} s`);
 });
 check('beads: projected diameter / front spacing follows the depth cue (near larger, far smaller) at the real beach camera, sharp core/soft halo, energy compensation',()=>{
   const renderer={getContext:()=>({ALIASED_POINT_SIZE_RANGE:1,getParameter:()=>[1,64]}),getPixelRatio:()=>1};
@@ -1043,8 +1169,8 @@ check('beads: projected diameter / front spacing follows the depth cue (near lar
       const shaderSpacing=Math.min(...[a.aSpacingA,a.aSpacingB].map(attr=>distance(project(p.clone().add(new THREE.Vector3().fromBufferAttribute(attr,i))))));
       near(shaderSpacing,actualSpacing,2e-5);
       const ratio=sizeAt(i,shaderSpacing,p)/actualSpacing;
-      // Depth cue range: 0.55 x far size (.7) .. 0.55 x near size (1.2), with the 0.5 px floor and 24 px cap.
-      assert.ok(ratio>=.55*.7-.02&&ratio<=.55*1.2+.02,'diameter / spacing '+ratio);
+      // Depth cue range: ratio x far size (.7) .. ratio x near size (1.2), with the 0.5 px floor and 24 px cap.
+      assert.ok(ratio>=show.points.beadSpacingRatio*.7-.02&&ratio<=show.points.beadSpacingRatio*1.2+.02,'diameter / spacing '+ratio);
       minRatio=Math.min(minRatio,ratio);maxRatio=Math.max(maxRatio,ratio);
     }
   }
@@ -1070,9 +1196,10 @@ check('debug ?t=24 seeks to hourglass countdown and stays paused; absent/invalid
   assert.ok(main.includes('applyDebugTime(clock,window.location.search)'));
 });
 check('draft score: exact times, moves and presets from 12 s on are unchanged',()=>{
-  const expected=[['form2026',12,21,5],['hourglass',21,24,3],['countdown',24,29,0],['burst',29,32,1.4],['sunrise',32,37,2.5],['form2027',37,42,4]];
-  for(const [id,start,end,move] of expected) {
-    const cue=score.find(c=>c.id===id);assert.equal(cue.startSec,start);assert.equal(cue.endSec,end);assert.equal(cue.moveSec,move);assert.equal(cue.cameraPreset,'formationOblique');
+  // Beach view for the shapes the audience reads (2026, hourglass, countdown, 2027); 대형 view only for the burst and sunrise.
+  const expected=[['form2026',12,21,5,'beachFront'],['hourglass',21,24,3,'beachFront'],['countdown',24,29,0,'beachFront'],['burst',29,32,1.4,'formationOblique'],['sunrise',32,37,2.5,'formationOblique'],['form2027',37,42,4,'beachFront']];
+  for(const [id,start,end,move,preset] of expected) {
+    const cue=score.find(c=>c.id===id);assert.equal(cue.startSec,start);assert.equal(cue.endSec,end);assert.equal(cue.moveSec,move);assert.equal(cue.cameraPreset,preset);
   }
   assert.deepEqual(score.slice(9).map(c=>[c.id,c.startSec,c.endSec,c.moveSec,c.cameraPreset]),[['hold2027',42,50,0,'beachFront'],['outro',50,60,0,'beachFront']]);
   assert.ok(score.every(c=>!('sheetStep' in c)));

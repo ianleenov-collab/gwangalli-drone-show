@@ -236,6 +236,8 @@ export function createRig({ now = () => performance.now(), reducedMotion = false
       lastKey = 'manual'; return true;
     },
     recommend() { startBlend(); manual = null; lastKey = lastFrame ? scriptView(lastFrame) : null; },
+    // prefers-reduced-motion changed while viewing: later view changes cut instantly (or blend again); a running blend ends now.
+    setReducedMotion(on) { reducedMotion = !!on; if (reducedMotion) blend = null; },
     // Program switch: drop manual control, any blend and the last frame; the next frame cuts in cleanly.
     reset() { manual = null; blend = null; lastKey = null; lastFrame = null; hasPose = false; },
     rotate(dx, dy) {

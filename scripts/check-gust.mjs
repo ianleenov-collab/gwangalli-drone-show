@@ -11,6 +11,7 @@ import { evaluateShow, allocFrame } from '../src/show/evaluate.js';
 import { createRig, allocCameraPose } from '../src/camera/rig.js';
 import { createCamera } from '../src/scene/camera.js';
 import { createDrones } from '../src/scene/drones.js';
+import { createGustRing, RING } from '../src/scene/gust-ring.js';
 import { show } from '../src/config/show.js';
 
 let passed = 0, failed = 0;
@@ -190,17 +191,39 @@ check('pulse: rate limit 500 ms, impulse still applies, max 2 alive, max-combine
   assert.ok(gainAt(distNear / 90 + .4, near) < 1.001, 'ring has passed');
 });
 
-check('reducedMotion: no displacement, pulse gain <= 1.25, live switch', () => {
-  const s = scene(), g = createGust({ count: N, reducedMotion: true }), op = new Float32Array(N * 3), ob = new Float32Array(N);
-  assert.equal(tapAt(g, s, [0, 40, 0]).pushed, 0);
-  for (let k = 0; k < 20; k++) g.step(DT);
-  g.compose(s.pos, s.br, op, ob);
-  assert.equal(maxAbs(op, s.pos), 0);
-  let top = 0; for (let i = 0; i < N; i++) top = Math.max(top, ob[i]);
+check('reducedMotion: tap displaces at 0.6x, converges, no whitening, gain <= 1.25, live switch keeps motion', () => {
+  const s = scene(), op = new Float32Array(N * 3), ob = new Float32Array(N);
+  const peakOf = reduced => {
+    const q = createGust({ count: N, reducedMotion: reduced }); tapAt(q, s, [0, 40, 0], 0);
+    let peak = 0;
+    for (let k = 0; k < 240; k++) { q.step(DT); q.compose(s.pos, s.br, op, ob); peak = Math.max(peak, maxAbs(op, s.pos)); }
+    return { q, peak };
+  };
+  const full = peakOf(false), red = peakOf(true);
+  assert.ok(red.peak > 1, 'reduced peak ' + red.peak);
+  assert.ok(Math.abs(red.peak / full.peak - GUST.reducedImpulse) < .03, 'ratio ' + red.peak / full.peak);
+  assert.equal(GUST.reducedImpulse, .6);
+  const g = createGust({ count: N, reducedMotion: true });
+  assert.ok(tapAt(g, s, [0, 40, 0]).pushed > 0);
+  const colors = new Float32Array(N * 3).fill(.5), outColors = new Float32Array(N * 3), sc = new Float32Array(N).fill(1), outSc = new Float32Array(N);
+  let top = 0, white = 0;
+  for (let k = 0; k < 20; k++) {
+    g.step(DT); g.compose(s.pos, s.br, op, ob, sc, outSc, colors, outColors);
+    for (let i = 0; i < N; i++) top = Math.max(top, ob[i]);
+    for (let a = 0; a < N * 3; a++) white = Math.max(white, outColors[a] - .5);
+  }
   assert.ok(top > 1 && top <= GUST.pulseGainReduced + 1e-6, 'top gain ' + top);
-  const h = createGust({ count: N }); tapAt(h, s, [0, 40, 0], 0); h.setReducedMotion(true);
-  assert.ok(h.offsets.every(v => v === 0) && h.velocities.every(v => v === 0));
+  assert.equal(white, 0, 'no whitening');
+  for (let k = 0; k < 600; k++) g.step(DT);
+  assert.ok(g.offsets.every(v => v === 0) && g.velocities.every(v => v === 0), 'converged');
+  // switching mid-gust: no reset, no jump; the motion decays on its own
+  const h = createGust({ count: N }); tapAt(h, s, [0, 40, 0], 0); for (let k = 0; k < 10; k++) h.step(DT);
+  const before = Float32Array.from(h.offsets); h.setReducedMotion(true);
   assert.equal(h.reducedMotion, true);
+  assert.deepEqual(Array.from(h.offsets), Array.from(before));
+  assert.ok(before.some(v => v !== 0));
+  for (let k = 0; k < 600; k++) h.step(DT);
+  assert.ok(h.offsets.every(v => v === 0), 'decays to rest');
 });
 
 
@@ -370,6 +393,243 @@ check('pulse look: size boost and whitening at the ring, none outside it; reduce
     for (let i = 0; i < N; i++) { maxS = Math.max(maxS, os[i]); maxB = Math.max(maxB, ob[i]); for (let a = 0; a < 3; a++) maxC = Math.max(maxC, oc[i * 3 + a]); assert.ok(os[i] >= 1 && oc[i * 3] >= .5 && oc[i * 3] <= 1); }
     if (reduced) assert.ok(maxS > 1 && maxS <= 1 + GUST.pulseSizeReduced + 1e-6 && maxB <= GUST.pulseGainReduced + 1e-6 && maxC === .5);
     else { assert.ok(maxS > 1.5 && maxS <= 1 + GUST.pulseSize + 1e-6); assert.ok(maxC > .55 && maxC <= .5 + .5 * GUST.pulseWhite + 1e-6); assert.ok(maxB > 1.5 && maxB <= GUST.pulseGain + 1e-6); }
+  }
+});
+
+// ---- PHASE D: gust reach outline and haptics (no renderer or device needed) ----
+check('gust ring: expands with deceleration from 0.15R to R, expires at 700 ms', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  assert.equal(ring.active(), false); assert.equal(ring.update(0), false);
+  ring.spawn({ origin: [10, 20, 30], normal: FWD, nowMs: 1000 });
+  const mesh = world.children.find(m => m.visible), radius = () => mesh.material.uniforms.uRadius.value;
+  assert.equal(ring.active(), true); assert.deepEqual(mesh.position.toArray(), [10, 20, 30]);
+  const start = radius(); assert.ok(Math.abs(start - .15 * GUST.radius) < 1e-9);
+  ring.update(1200); const r1 = radius();
+  ring.update(1400); const r2 = radius();
+  ring.update(1600); const r3 = radius();
+  assert.ok(start < r1 && r1 < r2 && r2 < r3);
+  assert.ok(r1 - start > r2 - r1 && r2 - r1 > r3 - r2, 'growth slows down');
+  assert.equal(ring.update(1699), true); assert.ok(Math.abs(radius() - GUST.radius) < 1e-5);
+  assert.equal(ring.update(1700), false); assert.equal(ring.active(), false);
+  assert.equal(radius(), GUST.radius); assert.equal(mesh.visible, false);
+});
+
+check('gust ring: opacity rises monotonically for 80 ms, stays <= RING.maxOpacity, then fades', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  ring.spawn({ origin: [0, 40, 0], normal: FWD, nowMs: 0 });
+  const material = world.children[0].material;
+  assert.equal(material.opacity, 0);
+  let previous = 0;
+  for (let ms = 0; ms <= 80; ms++) {
+    ring.update(ms); assert.ok(material.opacity >= previous);
+    assert.ok(material.opacity <= RING.maxOpacity + 1e-6);
+    previous = material.opacity;
+  }
+  assert.ok(previous > 0, 'visible after the gentle rise');
+  for (let ms = 81; ms <= 700; ms++) {
+    ring.update(ms);
+    assert.ok(material.opacity >= 0 && material.opacity <= RING.maxOpacity + 1e-6);
+    assert.ok(material.opacity <= previous, 'fades after the rise');
+    assert.equal(material.opacity, material.uniforms.uOpacity.value);
+    previous = material.opacity;
+  }
+  assert.equal(material.opacity, 0);
+});
+
+check('gust ring: reduced motion stays at R and expires at 500 ms', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world, { reducedMotion: true });
+  ring.spawn({ origin: [0, 40, 0], normal: FWD, nowMs: 100 });
+  const mesh = world.children[0];
+  for (let ms = 100; ms < 600; ms += 10) {
+    assert.equal(ring.update(ms), true);
+    assert.equal(mesh.material.uniforms.uRadius.value, GUST.radius);
+    assert.ok(mesh.material.opacity >= 0 && mesh.material.opacity <= RING.maxOpacity + 1e-6);
+  }
+  assert.equal(ring.update(600), false); assert.equal(ring.active(), false);
+  assert.equal(mesh.visible, false); assert.equal(mesh.material.opacity, 0);
+});
+
+check('gust ring: 340 ms spawns keep at most three rings without replacing live rings', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  const meshes = world.children.slice(), geometries = meshes.map(m => m.geometry), materials = meshes.map(m => m.material);
+  const buffers = meshes.map(m => m.geometry.attributes.position.array);
+  assert.equal(meshes.length, 3); assert.equal(RING.minGapMs, 340);
+  const births = new Map();
+  for (let ms = 0; ms <= 3400; ms++) {
+    ring.update(ms);
+    if (ms % 340 === 0) {
+      assert.equal(ring.spawn({ origin: [ms, 40, 0], normal: FWD, nowMs: ms }), true);
+      const fresh = meshes.find(m => m.visible && m.position.x === ms);
+      assert.ok(fresh); births.set(ms, fresh);
+    }
+    let expected = 0;
+    for (const [bornMs, mesh] of births) {
+      if (ms - bornMs >= 700) continue;
+      expected++;
+      assert.equal(mesh.visible, true, 'live ring stays visible until its lifetime ends');
+      assert.equal(mesh.position.x, bornMs, 'live ring is never replaced');
+    }
+    assert.equal(meshes.filter(m => m.visible).length, expected);
+    assert.ok(expected <= 3);
+  }
+  assert.deepEqual(world.children, meshes);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(meshes[i].geometry, geometries[i]); assert.equal(meshes[i].material, materials[i]);
+    assert.equal(meshes[i].geometry.attributes.position.array, buffers[i]);
+  }
+  assert.equal(ring.update(4100), false);
+  // Expired slots are reusable even when render updates have been skipped.
+  for (let i = 0; i < 4; i++) {
+    assert.equal(ring.spawn({ origin: [i, 40, 0], normal: FWD, nowMs: 5000 + i * 340 }), true);
+    assert.ok(meshes.filter(m => m.visible).length <= 3);
+  }
+});
+
+check('gust ring: rejected rapid spawns preserve rings and timing; reset clears the gap', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  const spawn = ms => ring.spawn({ origin: [ms, 40, 0], normal: FWD, nowMs: ms });
+  const snapshot = () => world.children.map(m => ({ visible: m.visible, position: m.position.toArray(),
+    radius: m.material.uniforms.uRadius.value, opacity: m.material.opacity }));
+  assert.equal(spawn(1000), true);
+  ring.update(1100); const before = snapshot();
+  assert.equal(spawn(1339), false); assert.deepEqual(snapshot(), before);
+  assert.equal(world.children.filter(m => m.visible).length, 1);
+  assert.equal(spawn(1340), true, 'gap is measured from the last accepted spawn');
+  ring.reset();
+  assert.equal(spawn(1340), true, 'reset permits an immediate spawn');
+  assert.equal(world.children.filter(m => m.visible).length, 1);
+});
+
+check('gust ring: local z follows the frozen normal, including the opposite direction', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  for (const normal of [[0, 0, 1], FWD, [0, 1, 0], [1 / 3, 2 / 3, 2 / 3]]) {
+    ring.reset();
+    const origin = [1, 20, 3]; ring.spawn({ origin, normal, nowMs: 0 });
+    const mesh = world.children.find(m => m.visible);
+    const z = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion);
+    const n = new THREE.Vector3().fromArray(normal);
+    assert.ok(z.dot(n) > 1 - 1e-9);
+    const x = new THREE.Vector3(1, 0, 0).applyQuaternion(mesh.quaternion);
+    const y = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion);
+    assert.ok(Math.abs(x.dot(n)) < 1e-9 && Math.abs(y.dot(n)) < 1e-9);
+    origin[0] = 999; normal[0] += 10; // caller's arrays are not retained
+    ring.update(100); assert.equal(mesh.position.x, 1);
+    assert.ok(new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion).distanceTo(z) < 1e-9);
+    normal[0] -= 10;
+  }
+});
+
+check('gust ring: subtle blue-white additive band uses the requested render settings', () => {
+  const world = new THREE.Scene(); createGustRing(world);
+  assert.ok(Object.isFrozen(RING)); assert.equal(RING.width, 1.5);
+  assert.equal(RING.maxOpacity, .3);
+  for (const mesh of world.children) {
+    const material = mesh.material, color = material.uniforms.uColor.value;
+    assert.equal(material.blending, THREE.AdditiveBlending); assert.equal(material.depthWrite, false);
+    assert.equal(material.fog, false); assert.equal(material.transparent, true);
+    assert.equal(mesh.frustumCulled, false); assert.equal(mesh.renderOrder, 3);
+    assert.ok(mesh.geometry.parameters.thetaSegments <= 96);
+    assert.equal(material.uniforms.uWidth.value, 1.5);
+    assert.ok(color.b >= color.g && color.g > color.r && color.r > .5);
+    assert.ok(material.fragmentShader.includes('smoothstep'), 'soft alpha at both band edges');
+  }
+});
+
+check('gust ring: reset hides all meshes; motion switches affect only future rings', () => {
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  const radius = mesh => mesh.material.uniforms.uRadius.value;
+  const normalRadius = age => RING.radius * (RING.startRadiusRatio +
+    (1 - RING.startRadiusRatio) * (1 - (1 - age / 700) ** 3));
+  assert.equal(ring.spawn({ origin: [0, 40, 0], normal: FWD, nowMs: 0 }), true);
+  const normal = world.children.find(m => m.visible);
+  ring.update(200); const before = radius(normal);
+  ring.setReducedMotion(true); ring.update(200);
+  assert.equal(radius(normal), before, 'switch does not jump the live ring');
+  assert.equal(ring.spawn({ origin: [1, 40, 0], normal: FWD, nowMs: 340 }), true);
+  const reduced = world.children.find(m => m.visible && m !== normal);
+  assert.equal(radius(reduced), RING.radius);
+  ring.setReducedMotion(false);
+  for (const ms of [400, 500, 600, 699]) {
+    ring.update(ms);
+    assert.equal(normal.visible, true);
+    assert.ok(Math.abs(radius(normal) - normalRadius(ms)) < 1e-9);
+    assert.equal(radius(reduced), RING.radius); assert.equal(reduced.visible, true);
+  }
+  ring.update(700); assert.equal(normal.visible, false); assert.equal(reduced.visible, true);
+  ring.update(839); assert.equal(reduced.visible, true); assert.equal(radius(reduced), RING.radius);
+  assert.equal(ring.update(840), false); assert.equal(reduced.visible, false);
+  assert.equal(ring.spawn({ origin: [2, 40, 0], normal: FWD, nowMs: 840 }), true);
+  assert.ok(radius(world.children.find(m => m.visible)) < RING.radius);
+  ring.reset(); assert.equal(ring.active(), false); assert.equal(ring.update(840), false);
+  for (const mesh of world.children) {
+    assert.equal(mesh.visible, false); assert.equal(mesh.material.opacity, 0);
+    assert.equal(mesh.material.uniforms.uOpacity.value, 0);
+  }
+});
+
+check('gust control: successful tap emits one frozen onGust payload and one 12 ms vibration', () => {
+  const { frame, cam, rect } = liveScene(), gust = createGust({ count: show.counts.drones });
+  const events = [], vibrations = []; let changes = 0, nowCalls = 0;
+  const world = new THREE.Scene(), ring = createGustRing(world);
+  const ctl = createGustControl({ gust, camera: cam.camera, canvas: { getBoundingClientRect: () => rect },
+    getFrame: () => frame, now: () => { nowCalls++; return 1234; }, onChange: () => changes++,
+    onGust: t => { events.push(t); ring.spawn(t); }, vibrate: ms => vibrations.push(ms) });
+  assert.equal(ctl.tapAt(195, 422), true);
+  assert.equal(events.length, 1); assert.deepEqual(vibrations, [12]);
+  assert.equal(nowCalls, 1); assert.equal(changes, 1); assert.equal(events[0].nowMs, 1234);
+  assert.ok(events[0].pushed > 0); assert.ok(Math.abs(Math.hypot(...events[0].normal) - 1) < 1e-9);
+  const expected = resolveTap({ camera: cam.camera, rect, clientX: 195, clientY: 422,
+    positions: frame.positions, brightness: frame.brightness, count: gust.count, center: frame.program.camera.center });
+  assert.deepEqual(events[0].origin, expected.origin); assert.deepEqual(events[0].normal, expected.normal);
+  assert.equal(ring.active(), true, 'the documented onGust => ring.spawn connection works');
+});
+
+check('gust control: ignored targets and missing frames emit no gust, vibration or change', () => {
+  const { frame, cam, rect } = liveScene(); let taps = 0, events = 0, vibrations = 0, changes = 0;
+  let current = frame;
+  const ctl = createGustControl({ gust: { count: show.counts.drones, tap() { taps++; return { pushed: 1 }; } },
+    camera: cam.camera, canvas: { getBoundingClientRect: () => rect }, getFrame: () => current,
+    onGust: () => events++, vibrate: () => vibrations++, onChange: () => changes++ });
+  assert.equal(ctl.tapAt(1e9, 1e9), false); assert.equal(ctl.tapAt(5, 3), false);
+  current = null; assert.equal(ctl.tapCenter(), false);
+  assert.deepEqual([taps, events, vibrations, changes], [0, 0, 0, 0]);
+});
+
+check('gust control: pushed zero still emits onGust but never vibrates', () => {
+  const { frame, cam, rect } = liveScene(); const events = [], vibrations = [];
+  const ctl = createGustControl({ gust: { count: show.counts.drones, tap: () => ({ pushed: 0, pulse: false }) },
+    camera: cam.camera, canvas: { getBoundingClientRect: () => rect }, getFrame: () => frame,
+    onGust: t => events.push(t), vibrate: ms => vibrations.push(ms) });
+  assert.equal(ctl.tapCenter(), true); assert.equal(events.length, 1); assert.equal(events[0].pushed, 0);
+  assert.deepEqual(vibrations, []);
+});
+
+check('gust control: a throwing vibration does not interrupt tap success or onChange', () => {
+  const { frame, cam, rect } = liveScene(); let changes = 0, events = 0, vibrations = 0;
+  const ctl = createGustControl({ gust: createGust({ count: show.counts.drones }), camera: cam.camera,
+    canvas: { getBoundingClientRect: () => rect }, getFrame: () => frame, onChange: () => changes++,
+    onGust: () => events++, vibrate: () => { vibrations++; throw new Error('unsupported'); } });
+  assert.equal(ctl.tapAt(195, 422), true); assert.deepEqual([events, vibrations, changes], [1, 1, 1]);
+});
+
+check('gust control: default vibration supports native navigator and missing vibration API', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const { frame, cam, rect } = liveScene(), vibrations = [];
+  function run() {
+    const ctl = createGustControl({ gust: createGust({ count: show.counts.drones }), camera: cam.camera,
+      canvas: { getBoundingClientRect: () => rect }, getFrame: () => frame });
+    assert.equal(ctl.tapCenter(), true);
+  }
+  try {
+    const native = { vibrate(ms) { assert.equal(this, native); vibrations.push(ms); } };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: native }); run();
+    assert.deepEqual(vibrations, [12]);
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} }); run();
+    delete globalThis.navigator; run();
+    assert.deepEqual(vibrations, [12]);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor);
+    else delete globalThis.navigator;
   }
 });
 

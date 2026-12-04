@@ -17,6 +17,8 @@ import { createGust } from './interaction/gust.js';
 import { createGustControl } from './interaction/tap-target.js';
 import { createWorld } from './scene/world.js';
 import { createDrones, createPointUniforms, updatePointUniforms } from './scene/drones.js';
+import { createTrails } from './scene/trails.js';
+import { createGustRing } from './scene/gust-ring.js';
 import { createLasers } from './scene/lasers.js';
 import { createCamera } from './scene/camera.js';
 import { createRig, allocCameraPose } from './camera/rig.js';
@@ -51,6 +53,7 @@ function start() {
   const scene=new THREE.Scene(),shared=createPointUniforms(renderer);
   const world=createWorld(scene,shared),drones=createDrones(scene,shared,{reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches}),cam=createCamera();
   const lasers=createLasers(scene);
+  const trails=createTrails(scene,shared,drones.attributes,{reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches});
   // ?show picks the program first, so ?t is read against its length.
   const clock=createClock({program:programFromSearch(window.location.search)}),buffers=allocFrame(),pose=allocCameraPose();
   applyDebugTime(clock,window.location.search);
@@ -61,15 +64,15 @@ function start() {
     if(pending===null&&!contextLost) pending=requestAnimationFrame(render);
   }
   // Gust: offsets live in world space on top of the evaluated frame, which is never modified.
-  const gust=createGust({count:show.counts.drones,reducedMotion:motion.matches});
+  const gust=createGust({count:show.counts.drones,reducedMotion:motion.matches}),ring=createGustRing(scene,{reducedMotion:motion.matches});
   const renderFrame={positions:new Float32Array(3*show.counts.drones),brightness:new Float32Array(show.counts.drones),scales:new Float32Array(show.counts.drones),colors:new Float32Array(3*show.counts.drones)};
-  const gustControl=createGustControl({gust,canvas,camera:cam.camera,getFrame:()=>buffers,onChange:invalidate});
-  if(import.meta.env.DEV) window.__dbg={gust,gustControl,clock,cam,getFrame:()=>buffers,canvas};
-  motion.addEventListener('change',e=>{gust.setReducedMotion(e.matches);drones.setReducedMotion(e.matches);invalidate();});
-  clock.onJump(()=>{gust.reset();invalidate();});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden) gust.reset();});
+  const gustControl=createGustControl({gust,canvas,camera:cam.camera,getFrame:()=>buffers,onChange:invalidate,onGust:t=>ring.spawn(t)});
+  if(import.meta.env.DEV) window.__dbg={gust,gustControl,clock,cam,getFrame:()=>buffers,canvas,scene,trails,ring,renderer,render};
+  motion.addEventListener('change',e=>{rig.setReducedMotion(e.matches);gust.setReducedMotion(e.matches);drones.setReducedMotion(e.matches);trails.setReducedMotion(e.matches);ring.setReducedMotion(e.matches);invalidate();});
+  clock.onJump(()=>{gust.reset();trails.reset();ring.reset();invalidate();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){gust.reset();ring.reset();}});
   const input=createStageInput({canvas,stage,section,button:$('#look-btn'),hint:$('#look-hint'),rig,onChange:invalidate,onTap:e=>gustControl.tapAt(e.clientX,e.clientY)});
-  const title=createTitle(hero);
+  const title=createTitle(hero,$('#hero-line'),copy.hero.title);title.setProgram(programs.find(p=>p.id===clock.program.id)?.label);
   const nextShow=createNextShowCard($('#next-show'),{schedule,officialUrl:copyLanding.visit.linkHref});
   nextShow.track(()=>[clock.program,clock.sec]); // timer-driven refresh: the card stays current when the render loop is stopped
   $('#next-show').addEventListener('click',e=>{if(e.target.closest('a'))input.release();});
@@ -80,7 +83,7 @@ function start() {
   const syncHeroShows=()=>{for(const b of heroShows) b.setAttribute('aria-pressed',String(b.dataset.heroProgram===selection.programId));};
   for(const b of heroShows) b.addEventListener('click',()=>{if(!selection.selectProgram(b.dataset.heroProgram)&&!clock.playing) clock.toggle();panel.update();invalidate();});
   syncHeroShows();
-  selection.onProgramChange(()=>{gust.reset();syncHeroShows();panel.update();invalidate();});
+  selection.onProgramChange(()=>{title.setProgram(selection.program.label);gust.reset();trails.reset();ring.reset();syncHeroShows();panel.update();invalidate();});
   $('.hero-link').addEventListener('click',()=>input.release());
   // Reserve actual panel height so the title never intersects the dock or the effects panel.
   const layout=new ResizeObserver(()=>{
@@ -107,11 +110,12 @@ function start() {
     rig.update(f,width/Math.max(1,height),pose);
     cam.apply(pose,width/Math.max(1,height));
     gust.advance(performance.now());gust.compose(f.positions,f.brightness,renderFrame.positions,renderFrame.brightness,f.scales,renderFrame.scales,f.colors,renderFrame.colors);
-    drones.update(f,panel.state.temperature,cam.camera,renderFrame);world.update(cam.camera);
+    drones.update(f,panel.state.temperature,cam.camera,renderFrame);trails.update(f,renderFrame);world.update(cam.camera);
     lasers.update(f,panel.state.laser);
+    const ringOn=ring.update(performance.now());
     renderer.render(scene,cam.camera);
     title.update(f,clock.playing);nextShow.update(clock.program,f.sec);panel.update();
-    if(clock.playing||rig.blending||gust.active()) invalidate();
+    if(clock.playing||rig.blending||gust.active()||ringOn) invalidate();
   }
   resize();
 }

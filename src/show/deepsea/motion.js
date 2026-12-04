@@ -1,7 +1,7 @@
 // Deep-sea motion: pure functions of the absolute show second and fixed pose data. No state is carried
 // between calls, so seeking to t equals playing to t. Each scene writes base pose + motion for its own
 // drones into positions (Float32Array 3n) and leaves every other drone as interpolated.
-// Order inside the whale: joint rotations (tail, fins) in the whale's local frame -> whale root transform.
+// Order inside the whale: joint rotations (tail, fins) and body flex in the whale's local frame -> whale root transform.
 // The band is a separate object: it only reacts to two events precomputed from the root path.
 import { T, RAMP, WINDOWS, WAVE, SCHOOL, WHALE, BAND, JELLY, FINAL } from './constants.js';
 
@@ -92,30 +92,59 @@ function rootTranslation(sec, out) {
   quintic(KEYS[k], KEYS[k + 1], t, 1, Q); out.y = Q[0]; out.vy = Q[1];
   return out;
 }
-// Pitch follows the vertical speed: atan(vy / pitchRef), so it is 0 at the apex and at rest, C1 (the path is C2),
-// and can never pass vertical. Falling (vy < 0) is flattened smoothly by diveFlatten so the head stays clear of the sea. pitchRef is set so the fastest rise gives WHALE.maxPitchDeg.
-const pitchRef = (() => {
-  const o = {}; let vmax = 0;
-  for (let t = KEYS[0].t; t <= KEYS.at(-1).t; t += .001) vmax = Math.max(vmax, rootTranslation(t, o).vy);
-  return vmax / Math.tan(WHALE.maxPitchDeg * DEG);
+// Pitch follows the path direction: atan(vy / D) with D = hypot(vx, c) * F, then scaled by
+// swimPitchScale before the climb (pitchFrom .. +pitchSec blends it to 1): the 190 m whale has to stay between the sea
+// and the band while it swims and dips. c = the rise reference (set so the steepest rise gives WHALE.maxPitchDeg),
+// blended to WHALE.fallPitchRef around the apex; F > 1 flattens the nose-down fall (after the apex only) so the head
+// stays clear of the sea. All blends are smoothstep in time, so the pitch is C1 (the path is C2).
+const APEX_T = KEYS.reduce((b, k) => k.p[1] > b.p[1] ? k : b).t;
+function pitchOf(sec, vx, vy, cRise) {
+  const after = smooth((sec - APEX_T + .5) / 1), c = cRise + (WHALE.fallPitchRef - cRise) * after;
+  const F = 1 + WHALE.diveFlatten * (1 - Math.tanh(vy / 4)) / 2 * after;
+  const k = WHALE.swimPitchScale + (1 - WHALE.swimPitchScale) * smooth((sec - WHALE.pitchFrom) / WHALE.pitchSec);
+  return k * Math.atan(vy / (Math.hypot(vx, c) * F));
+}
+const pitchC = (() => {
+  const o = {}, steepest = c => { let m = -Infinity; for (let t = KEYS[0].t; t <= APEX_T; t += .002) { rootTranslation(t, o); m = Math.max(m, pitchOf(t, o.vx, o.vy, c)); } return m; };
+  let lo = 0, hi = 200;
+  for (let it = 0; it < 50; it++) { const m = (lo + hi) / 2; if (steepest(m) > WHALE.maxPitchDeg * DEG) lo = m; else hi = m; }
+  return hi;
 })();
-// Joint amplitude: eases in at 20 s, scales down for the breach, eases out to 0 at 35 s (zero slope).
+// Joint and flex amplitude: eases in at 20 s, scales down for the breach, eases out to 0 at 35 s (zero slope).
 export const jointScale = sec => smooth((sec - W_START) / RAMP)
   * (1 - (1 - WHALE.breachJointScale) * smooth((sec - WHALE.breachJointFrom) / WHALE.breachJointSec))
   * (1 - smooth((sec - (W_END - RAMP)) / RAMP));
-// Tail and fin angles for joint amplitude j and beat phase. The fin stroke is biased up
+// Beat of amplitude j and phase beat (= TAU * time / beatPeriod) on a whale rig. The body wave has phase
+// beat - TAU * waves * u (head -> tail). The tail angle is in phase with the body slope at the peduncle, so the
+// flukes continue the wave; fins use the wave phase at their root. The fin stroke is biased up
 // (range -finDeg .. +finUp*finDeg) so the hanging fin tips stay above the sea.
-function jointAngles(j, beat, out) {
-  out.tail = WHALE.tailDeg * DEG * j * Math.sin(beat);
-  out.fin = WHALE.finDeg * DEG * j * ((1 + WHALE.finUp) / 2 * Math.sin(beat + TAU * WHALE.finPhase) - (1 - WHALE.finUp) / 2);
+const WAVES = TAU * WHALE.flex.waves;
+function beatAngles(j, beat, rig, out) {
+  out.tail = WHALE.tailDeg * DEG * j * Math.cos(beat - WAVES * rig.uP);
+  out.fin = WHALE.finDeg * DEG * j * ((1 + WHALE.finUp) / 2 * Math.sin(beat - WAVES * rig.uF + TAU * WHALE.finPhase) - (1 - WHALE.finUp) / 2);
+  out.flex = WHALE.flex.amp * rig.scale * j; out.beat = beat;
   return out;
 }
+// Seconds in [from, to) where a beat that starts at t0 has a tail, fin or peduncle-flex extreme (camera samples).
+export function beatExtremes(rig, t0, from, to) {
+  const w = TAU / WHALE.beatPeriod, out = [];
+  for (const phase of [WAVES * rig.uP, WAVES * rig.uP + Math.PI / 2, WAVES * rig.uF - TAU * WHALE.finPhase + Math.PI / 2])
+    for (let k = -2; ; k++) { const t = t0 + (phase + k * Math.PI) / w; if (t >= to) break; if (t >= from) out.push(t); }
+  return out.sort((a, b) => a - b);
+}
 // Joint rig of a whale pose: kind per drone (0 untouched, 1 rigid body, 2 tail, 3 finR, 4 finL, 5 band) and
-// local(j, k, tail, fin): drone j after its joint rotation, relative to the whale pivot, in r.
+// local(j, k, ang): drone j after its joint rotation and body flex, relative to the whale pivot, in r.
+// Flex: body drones by their own u (a ring shares one u, so it moves rigidly), the tail by the peduncle offset
+// (joins the body there), fins by the offset at their root.
 function whaleJoints(base, meta) {
-  const d = meta.drone, parts = meta.parts;
+  const d = meta.drone, parts = meta.parts, wt = meta.whale;
   const kind = Uint8Array.from(d.partId, (p, i) => d.objectId[i] === 'band' ? 5 : d.objectId[i] !== 'whale' ? 0 : p === 'tail' ? 2 : p === 'finR' ? 3 : p === 'finL' ? 4 : 1);
   const W0 = parts.whale.pivot, TP = parts.tail.pivot, FR = parts.finR, FL = parts.finL, Z = [0, 0, 1], r = new Float64Array(3);
+  const uP = (wt.headX - wt.pedunclePivotX) / wt.length, uF = (wt.headX - FR.pivot[0]) / wt.length;
+  const rig = { uP, uF, scale: meta.final?.scale ?? 1 };
+  const amp = u => smooth((u - WHALE.flex.from) / (uP - WHALE.flex.from));
+  const flexU = Float32Array.from(kind, (k, i) => k === 2 ? uP : k === 3 || k === 4 ? uF : d.u[i] ?? 0);
+  const flexA = Float32Array.from(flexU, (u, i) => kind[i] && kind[i] !== 5 ? amp(u) : 0);
   function rotate(j, pivot, axis, ang) { // Rodrigues rotation about (pivot, unit axis)
     const vx = base[j] - pivot[0], vy = base[j + 1] - pivot[1], vz = base[j + 2] - pivot[2];
     const c = Math.cos(ang), s = Math.sin(ang), [ax, ay, az] = axis, dt = (ax * vx + ay * vy + az * vz) * (1 - c);
@@ -123,33 +152,36 @@ function whaleJoints(base, meta) {
     r[1] = pivot[1] - W0[1] + vy * c + (az * vx - ax * vz) * s + ay * dt;
     r[2] = pivot[2] - W0[2] + vz * c + (ax * vy - ay * vx) * s + az * dt;
   }
-  function local(j, k, tail, fin) {
-    if (k === 2) rotate(j, TP, Z, tail);
-    else if (k === 3) rotate(j, FR.pivot, FR.axis, fin);
-    else if (k === 4) rotate(j, FL.pivot, FL.axis, fin);
+  function local(j, k, ang) {
+    if (k === 2) rotate(j, TP, Z, ang.tail);
+    else if (k === 3) rotate(j, FR.pivot, FR.axis, ang.fin);
+    else if (k === 4) rotate(j, FL.pivot, FL.axis, ang.fin);
     else { r[0] = base[j] - W0[0]; r[1] = base[j + 1] - W0[1]; r[2] = base[j + 2] - W0[2]; }
+    const i = j / 3;
+    if (ang.flex && flexA[i]) r[1] += ang.flex * flexA[i] * Math.sin(ang.beat - WAVES * flexU[i]);
     return r;
   }
-  return { kind, W0, local, r };
+  return { kind, W0, local, r, rig, flexU, flexA };
 }
-// Full whale state at sec (allocation-free when out is reused).
-export function whaleState(sec, out = {}) {
+const REST = Object.freeze({ tail: 0, fin: 0, flex: 0, beat: 0 });
+// Full whale state at sec for a rig (allocation-free when out is reused).
+export function whaleState(sec, rig, out = {}) {
   rootTranslation(sec, out);
   const j = jointScale(sec), beat = TAU * (sec - W_START) / WHALE.beatPeriod;
-jointAngles(j, beat, out);
-  out.pitch = (sec > KEYS[0].t ? Math.atan(out.vy / (pitchRef * (1 + WHALE.diveFlatten * (1 - Math.tanh(out.vy / 4)) / 2))) : 0) - WHALE.counterPitchDeg * DEG * j * Math.sin(beat);
+  beatAngles(j, beat, rig, out);
+  out.pitch = (sec > KEYS[0].t ? pitchOf(sec, out.vx, out.vy, pitchC) : 0) - WHALE.counterPitchDeg * DEG * j * Math.sin(beat);
   return out;
 }
-export const whalePitchRef = pitchRef;
+export const whalePitchC = pitchC;
 
 export function createWhaleMotion(pose, meta) {
-  const base = asPose(pose), n = base.length / 3, joints = whaleJoints(base, meta), { kind, W0 } = joints;
+  const base = asPose(pose), n = base.length / 3, joints = whaleJoints(base, meta), { kind, W0, rig } = joints;
   const st = {};
   // Head = the snout drone (largest x of the whale object).
   let head = -1; for (let i = 0; i < n; i++) if (kind[i] && kind[i] !== 5 && (head < 0 || base[3 * i] > base[3 * head])) head = i;
   const headLocal = [base[3 * head] - W0[0], base[3 * head + 1] - W0[1]];
-  const headY = sec => { whaleState(sec, st); return W0[1] + st.y + Math.sin(st.pitch) * headLocal[0] + Math.cos(st.pitch) * headLocal[1]; };
-  const bodyY = sec => { whaleState(sec, st); return W0[1] + st.y; };
+  const headY = sec => { whaleState(sec, rig, st); return W0[1] + st.y + Math.sin(st.pitch) * headLocal[0] + Math.cos(st.pitch) * headLocal[1]; };
+  const bodyY = sec => { whaleState(sec, rig, st); return W0[1] + st.y; };
   // Band events: exit = the head crosses the band going up; entry = the body centre crosses it going down.
   function crossing(f, from, to, up) {
     let prev = f(from) - WHALE.bandY;
@@ -164,10 +196,10 @@ export function createWhaleMotion(pose, meta) {
     }
     return null;
   }
-  const apexT = KEYS[1].t, tExit = crossing(headY, KEYS[0].t, apexT, true), tEntry = crossing(bodyY, apexT, W_END, false);
+  const apexT = APEX_T, tExit = crossing(headY, KEYS[0].t, apexT, true), tEntry = crossing(bodyY, apexT, W_END, false);
   if (tExit === null || tEntry === null) throw new Error('deepsea whale path: band exit/entry not found');
-  whaleState(tExit, st); const xExit = W0[0] + st.x + Math.cos(st.pitch) * headLocal[0] - Math.sin(st.pitch) * headLocal[1];
-  whaleState(tEntry, st); const xEntry = W0[0] + st.x;
+  whaleState(tExit, rig, st); const xExit = W0[0] + st.x + Math.cos(st.pitch) * headLocal[0] - Math.sin(st.pitch) * headLocal[1];
+  whaleState(tEntry, rig, st); const xEntry = W0[0] + st.x;
   const events = Object.freeze([Object.freeze({ kind: 'exit', t: tExit, x: xExit }), Object.freeze({ kind: 'entry', t: tEntry, x: xEntry })]);
   // Splash weight per band drone and event (1 at the contact x, 0 at splashRadius).
   const splash = new Float32Array(2 * n);
@@ -193,19 +225,18 @@ export function createWhaleMotion(pose, meta) {
     }
     return dy * fade;
   }
-  // withJoints = false gives the root transform alone (used by checks to isolate the joint motion).
+  // withJoints = false gives the root transform alone (no joints, no flex; used by checks to isolate them).
   function apply(sec, out, withJoints = true) {
-    whaleState(sec, st);
-    const c = Math.cos(st.pitch), s = Math.sin(st.pitch), tx = W0[0] + st.x, ty = W0[1] + st.y;
-    const tail = withJoints ? st.tail : 0, fin = withJoints ? st.fin : 0;
+    whaleState(sec, rig, st);
+    const c = Math.cos(st.pitch), s = Math.sin(st.pitch), tx = W0[0] + st.x, ty = W0[1] + st.y, ang = withJoints ? st : REST;
     for (let i = 0, j = 0; i < n; i++, j += 3) {
       const k = kind[i]; if (!k) continue;
       if (k === 5) { out[j] = base[j]; out[j + 1] = base[j + 1] + bandOffset(i, sec); out[j + 2] = base[j + 2]; continue; }
-      const r = joints.local(j, k, tail, fin);
+      const r = joints.local(j, k, ang);
       out[j] = tx + c * r[0] - s * r[1]; out[j + 1] = ty + s * r[0] + c * r[1]; out[j + 2] = W0[2] + r[2];
     }
   }
-  return { window: [W_START, W_END], apply, events, splash, kind, head, bandOffset };
+  return { window: [W_START, W_END], apply, events, splash, kind, head, bandOffset, rig, flexU: joints.flexU };
 }
 
 // ---------- jelly: 4 pulses; bell contracts radially, rises in phase (analytic), tentacles lag and sway ----------
@@ -231,20 +262,20 @@ export function createJellyMotion(pose, meta) {
   return { window: [J0, J1], apply };
 }
 
-// ---------- final whale (end cue): alive hold, tail/fin beat at FINAL.jointScale of the swim, no travel ----------
+// ---------- final whale (end cue): alive hold, tail/fin beat and body flex at FINAL.jointScale of the swim, no travel ----------
 // The beat ramps in over 54-54.6 s and out over 59.4-60 s (envelope: smoothstep both ends, zero slope at 60 s),
 // so the joints are at rest with zero velocity when the clock stops.
 export function createWhaleFinalMotion(pose, meta) {
-  const base = asPose(pose), n = base.length / 3, joints = whaleJoints(base, meta), { kind, W0 } = joints, [a, b] = WINDOWS.final, ang = {};
+  const base = asPose(pose), n = base.length / 3, joints = whaleJoints(base, meta), { kind, W0, rig } = joints, [a, b] = WINDOWS.final, ang = {};
   function apply(sec, out) {
-    jointAngles(FINAL.jointScale * envelope(sec, a, b), TAU * (sec - a) / WHALE.beatPeriod, ang);
+    beatAngles(FINAL.jointScale * envelope(sec, a, b), TAU * (sec - a) / WHALE.beatPeriod, rig, ang);
     for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const k = kind[i]; if (k !== 2 && k !== 3 && k !== 4) continue;
-      const r = joints.local(j, k, ang.tail, ang.fin);
+      const k = kind[i]; if (k < 1 || k > 4) continue;
+      const r = joints.local(j, k, ang);
       out[j] = W0[0] + r[0]; out[j + 1] = W0[1] + r[1]; out[j + 2] = W0[2] + r[2];
     }
   }
-  return { window: [a, Infinity], apply, kind };
+  return { window: [a, Infinity], apply, kind, rig };
 }
 
 // All scenes for one data set ({ poses, meta } as from data.js). hook(info, positions) is the program motion hook.

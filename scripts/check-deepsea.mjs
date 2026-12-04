@@ -84,13 +84,14 @@ for (const [scene, pose, at] of [['school', 'P_SEA_SCHOOL_END', WINDOWS.school[1
     for (let i = 0; i < N; i++) {
       const y = f.p[3 * i + 1];
       if (kind[i] === 5) band = Math.min(band, y); else if (kind[i]) { top = Math.max(top, y); low = Math.min(low, y); }
-      if (kind[i] === 1 || kind[i] === 5) travel = Math.max(travel, Math.abs(f.p[3 * i] - fp[3 * i]), Math.abs(y - fp[3 * i + 1]), Math.abs(f.p[3 * i + 2] - fp[3 * i + 2]));
+      // No travel: body drones only flex along local up (y; the final whale has no pitch), band drones do not move.
+      if (kind[i] === 1 || kind[i] === 5) travel = Math.max(travel, Math.abs(f.p[3 * i] - fp[3 * i]), kind[i] === 5 ? Math.abs(y - fp[3 * i + 1]) : 0, Math.abs(f.p[3 * i + 2] - fp[3 * i + 2]));
       if (!kind[i] && f.b[i] > .01) spareLit++;
     }
     gap = Math.min(gap, band - top);
   }
   (gap >= FINAL.bandClearance && travel < 1e-6 && !spareLit ? note : fail)
-    (`end hold: band >= ${gap.toFixed(2)} m above the whale top (need ${FINAL.bandClearance}), body/band travel ${travel.toExponential(1)} m, lit spares ${spareLit}, lowest whale y ${low.toFixed(1)} m`);
+    (`end hold: band >= ${gap.toFixed(2)} m above the whale top (need ${FINAL.bandClearance}), body x/z and band travel ${travel.toExponential(1)} m, lit spares ${spareLit}, lowest whale y ${low.toFixed(1)} m`);
   const envs = cueEnvelopes(program), end = program.cues.find(c => c.id === 'end').index, B = show.world.bridge;
   for (const [W, H] of [[1280, 720], [390, 844]]) {
     const cam = fitCameras(envs[end], W / H).beachFront, proj = projector(cam, W, H);
@@ -185,13 +186,17 @@ for (let k = 0; k * STEP <= T.duration + 1e-9; k++) frames.push(snap(Math.min(T.
   }
   note('min distance per cue (every 1/12 s; flag < 0.8 m): ' + [...per].map(([c, [d, t]]) => `${c} ${d.toFixed(2)}${d < .8 ? ' FLAG' : ''} @${t.toFixed(2)}`).join(', '));
 }
-// 7. Tail and fin tip screen motion from the joints alone (root transform removed), 390x844 portrait.
+// 7. Tail, fin tip and body-flex screen motion from the joints and flex alone (root transform removed), 390x844 portrait.
 {
   const envs = cueEnvelopes(program), swim = program.cues.find(c => c.id === 'swim').index, W = 390, H = 844;
   const cams = { oblique: fitCameras(envs[swim], W / H).formationOblique, beach: fitCameras(envs[swim], W / H).beachFront };
   const kind = motion.whale.kind, base = deepsea.poses.P_SEA_WHALE, parts = deepsea.meta.P_SEA_WHALE.parts;
   const far = (k, pivot) => { let best = -1, bd = -1; for (let i = 0; i < N; i++) if (kind[i] === k) { const d = Math.hypot(base[3 * i] - pivot[0], base[3 * i + 1] - pivot[1], base[3 * i + 2] - pivot[2]); if (d > bd) { bd = d; best = i; } } return best; };
-  const tips = { tail: far(2, parts.tail.pivot), finR: far(3, parts.finR.pivot), finL: far(4, parts.finL.pivot) };
+  // flex = the outline drone nearest the peduncle (largest u of the rigid-body kind): its motion is the body wave alone.
+  let ped = -1; for (let i = 0; i < N; i++) if (kind[i] === 1 && (ped < 0 || motion.whale.flexU[i] > motion.whale.flexU[ped])) ped = i;
+  const tips = { tail: far(2, parts.tail.pivot), finR: far(3, parts.finR.pivot), finL: far(4, parts.finL.pivot), flex: ped };
+  // Tail tip peak-to-peak before W1 (tail 22 deg, 2.6 s beat, rigid body; same 390x844 framings): must grow >= 1.3x.
+  const OLD_TAIL = { oblique: 22.9, beach: 19.8 };
   const withJ = new Float64Array(3 * N), noJ = new Float64Array(3 * N);
   for (const [name, cam] of Object.entries(cams)) {
     const proj = projector(cam, W, H), r = {};
@@ -204,7 +209,12 @@ for (let k = 0; k * STEP <= T.duration + 1e-9; k++) frames.push(snap(Math.min(T.
         q[0] = Math.min(q[0], dx); q[1] = Math.max(q[1], dx); q[2] = Math.min(q[2], dy); q[3] = Math.max(q[3], dy);
       }
     }
-    const txt = Object.entries(r).map(([k, q]) => { const pp = Math.hypot(q[1] - q[0], q[3] - q[2]); if (name === 'oblique' && pp < 8) fail(`${k} tip moves ${pp.toFixed(1)} px < 8 px`); return `${k} ${pp.toFixed(1)} px`; });
+    const txt = Object.entries(r).map(([k, q]) => {
+      const pp = Math.hypot(q[1] - q[0], q[3] - q[2]);
+      if (name === 'oblique' && pp < 8) fail(`${k} tip moves ${pp.toFixed(1)} px < 8 px`);
+      if (k === 'tail' && pp < 1.3 * OLD_TAIL[name]) fail(`${name} tail tip ${pp.toFixed(1)} px < 1.3 x old ${OLD_TAIL[name]} px`);
+      return `${k} ${pp.toFixed(1)} px` + (k === 'tail' ? ` (old ${OLD_TAIL[name]}, x${(pp / OLD_TAIL[name]).toFixed(2)})` : k === 'flex' ? ' (old 0, rigid body)' : '');
+    });
     note(`joint tip motion, swim framing ${name} ${W}x${H} (vfov ${(cam.vfov * 180 / Math.PI).toFixed(0)} deg${cam.distance ? ', distance ' + cam.distance.toFixed(0) + ' m' : ''}): ${txt.join(', ')}`);
   }
 }

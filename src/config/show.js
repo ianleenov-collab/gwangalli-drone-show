@@ -14,30 +14,31 @@ export const show = {
     frontSpacing: 4, backSpacing: 5, depthInterior: 5,
     parts: {
       front: { color: 'tealFront', brightness: 1, size: 1 },
-      depth: { color: 'tealDepth', brightness: .55, size: .85 },
-      back: { color: 'tealBack', brightness: .3, size: .75 },
+      depth: { color: 'tealDepth', brightness: .25, size: .85 },
+      back: { color: 'tealBack', brightness: .12, size: .75 },
     },
   },
   wireframe2027: {
     parts: {
       front: { color: 'sunTop', brightness: 1, size: 1 },
-      depth: { color: 'tealDepth', brightness: .55, size: .85 },
-      back: { color: 'tealFront', brightness: .4, size: .75 },
+      depth: { color: 'tealDepth', brightness: .25, size: .85 },
+      back: { color: 'tealFront', brightness: .12, size: .75 },
       park: { color: 'tealBack', brightness: 0, size: 1 },
     },
   },
   hourglass: {
     parts: {
-      glass: { color: 'tealDepth', brightness: .75, size: .9 },
-      frame: { color: 'sunMiddle', brightness: .9, size: 1 },
+      // preBurst: level the dim glass and frame ease up to over the countdown's last second, so the 29 s burst switch-on stays small.
+      glass: { color: 'tealDepth', brightness: .35, preBurst: .75, size: .9 },
+      frame: { color: 'sunMiddle', brightness: .5, preBurst: .9, size: 1 },
       sandTop: { color: 'burstGold', brightness: 1, size: .9 },
       sandBottom: { color: 'burstGold', brightness: 1, size: .9 },
       stream: { color: 'burstGold', brightness: 1, size: .7 },
       spare: { color: 'tealBack', brightness: 0, size: 1 },
     },
     drainSec: 4.8, softEdgeSec: .15,
-    // Side-panel countdown digits (drones without a pose part): larger beads so neighbours (2.5 m apart) overlap into bars.
-    digitSize: 1.8,
+    // Side-panel countdown digits (drones without a pose part): slightly larger beads so the digit reads; neighbours (2.5 m apart) keep a small gap.
+    digitSize: 1.4,
   },
   spin: {
     center: [[12,0],[17,0],[21,-56],[29,-216],[32,-360]],
@@ -65,9 +66,30 @@ export const show = {
   points: {
     droneWorldSize: 2, minPx: 4, maxPx: 24, nearFadeStart: 2, nearFadeEnd: 6,
     depthCue: { range: 60, nearGain: 1.15, farGain: .25, nearSize: 1.2, farSize: .7 },
-    beadSpacingRatio: .55, beadMinPx: .5,
+    beadSpacingRatio: .5, beadMinPx: .5,
     pixelRatioCap: { touch: 1.5, desktop: 2 },
-    mirrorBrightness: 0.12, mirrorStretch: 0.3, mirrorSizeMul: 3.5, mirrorMaxZ: 38,
+    mirrorBrightness: 0.12, mirrorStretch: 0.3, mirrorSizeMul: 3.5, mirrorMaxZ: 38, // shared by drone and city-light reflections
+    // Drone reflection streaks only (city lights keep the values above).
+    droneMirrorSizeMul: 5,    // sprite size multiplier; the column length follows it (old 3.5 -> ~1.7x visible length, ~2x sprite area)
+    mirrorColumnWidth: 0.22,  // column half width as a fraction of the sprite (old 0.3)
+    mirrorBandFreq: 16,       // ripple bands: rad per half-sprite along the column (~4 px per band at 20 px sprite)
+    mirrorBandSpeed: 1.2,     // band drift, rad/s (frozen with reduced motion)
+    mirrorBandDepth: 0.45,    // band contrast: brightness 0.55 + 0.45 sin(...)
+    mirrorWobble: 0.05,       // horizontal wobble of each band, fraction of the sprite half width
+    mirrorEndFade: 0.45,      // fade to zero starts here (0 = center, 1 = column end)
+    mirrorEnergyGain: 0.482,  // keeps total reflected light = old round blob (check-drones.mjs recomputes it)
+  },
+  // Motion trails behind moving drones (no trails on reflections).
+  trails: {
+    lagSec: 0.25,             // tail end = drawn position of this many SHOW seconds ago
+    reducedMotionLagMul: 0.5, // prefers-reduced-motion: half the lag
+    minSpeed: 2,              // m/s: no tail at or below this
+    fullSpeed: 12,            // m/s: full strength at or above this
+    maxSpeed: 250,            // m/s: faster than this is a teleport, no tail
+    maxStepSec: 1,            // a forward step larger than this is treated as a jump
+    gain: 0.35,               // head brightness = color x brightness x gain
+    widthFrac: 0.4,           // ribbon width as a fraction of the drone sprite px (about the core size)
+    waterY: 0,                // drones at or below this height get no tail
   },
   world: {
     fogDensity: 0.00016, skyRadius: 4500, shoreZ: 40,

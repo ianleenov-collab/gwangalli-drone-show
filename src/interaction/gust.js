@@ -11,6 +11,7 @@ export const GUST = Object.freeze({
   radius: 40,                            // m, measured in the camera-parallel tap plane
   // Amplitude is exaggerated so the push reads on screen; it is not a real wind-resistance figure.
   peakSpeed: 110,                        // m/s near the centre -> peak displacement about 8 m
+  reducedImpulse: .6,                    // share of the push kept under reduced motion (a tap is user-initiated)
   forwardWeight: .25,                    // forward share of the push, at most 25% of its speed
   centerRamp: 2,                         // m, the radial direction fades in so the centre never normalises zero
   maxOffset: 12, maxSpeed: 140,
@@ -73,7 +74,8 @@ export function createGust({ count, reducedMotion = false }) {
     get offsets() { return pos; }, get velocities() { return vel; },
     get pulseCount() { return pulses.length; }, get accumulator() { return acc; },
     get reducedMotion() { return reduced; },
-    setReducedMotion(value) { reduced = Boolean(value); if (reduced) { pos.fill(0); vel.fill(0); moving = false; } },
+    // No reset: an ongoing push is a damped spring that settles by itself; zeroing it would make drones jump.
+    setReducedMotion(value) { reduced = Boolean(value); },
     reset,
     // Advance by dtSec of wall time in fixed steps. Returns the steps taken.
     step(dtSec) {
@@ -100,7 +102,8 @@ export function createGust({ count, reducedMotion = false }) {
       if (!moving && !pulses.length) { prevStamp = nowMs; acc = 0; }
       const R = g.radius, norm = 1 / Math.hypot(1, g.forwardWeight);
       let pushed = 0;
-      if (!reduced) {
+      {
+        const gain = reduced ? g.reducedImpulse : 1;
         for (let i = 0; i < n; i++) {
           const j = i * 3, bx = basePositions[j], by = basePositions[j + 1], bz = basePositions[j + 2];
           if (by < g.minHeight || !(baseBrightness[i] > g.minBrightness)) continue;
@@ -110,7 +113,7 @@ export function createGust({ count, reducedMotion = false }) {
           if (r >= R) continue;
           const s = r / R, a = 1 - s * s, w = a * a;        // value and slope both zero at R
           const ramp = Math.min(1, r / g.centerRamp), inv = r > 1e-6 ? ramp / r : 0;
-          const speed = g.peakSpeed * w * norm * invM;
+          const speed = g.peakSpeed * gain * w * norm * invM;
           vel[j] += speed * (px * inv + g.forwardWeight * nx);
           vel[j + 1] += speed * (py * inv + g.forwardWeight * ny);
           vel[j + 2] += speed * (pz * inv + g.forwardWeight * nz);

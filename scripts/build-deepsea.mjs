@@ -11,8 +11,8 @@ import { show } from '../src/config/show.js';
 import { eases } from '../src/show/math.js';
 import { assign } from './lib/assign.mjs';
 import { WINDOWS, WHALE, FINAL } from '../src/show/deepsea/constants.js';
-import { CUES } from '../src/show/deepsea/cues.js';
-import { createSchoolMotion, createWhaleMotion, createJellyMotion } from '../src/show/deepsea/motion.js';
+import { CUES, staggerKeys } from '../src/show/deepsea/cues.js';
+import { createSchoolMotion, createWhaleMotion, createJellyMotion, createWhaleFinalMotion } from '../src/show/deepsea/motion.js';
 
 const N = show.counts.drones;
 const DEG = Math.PI / 180, TAU = 2 * Math.PI;
@@ -249,10 +249,11 @@ function buildWhale() {
   const rows = [{ z: 18, y: 74 }, { z: 0, y: 75.5 }, { z: -18, y: 77 }];
   rows.forEach((row, ri) => { for (let j = 0; j < 60; j++) { const s = j / 59; band.push({ p: [-120 + 240 * s, row.y + 1.2 * Math.sin(TAU * 1.4 * s + ri * 1.1), row.z], s, row: ri }); } });
 
-  // The whale (not the band) sits WHALE.baseShiftX left of centre so its breach happens mid-band.
-  const SX = WHALE.baseShiftX;
-  for (const w of whale) w[0][0] += SX;
-  finR.pivot[0] += SX; finL.pivot[0] += SX; tailRoot[0] += SX;
+  // The whale (not the band) sits WHALE.baseShiftX left of centre so its breach happens mid-band, and
+  // WHALE.baseShiftY higher so its dip before the breach stays clear of the sea.
+  const SX = WHALE.baseShiftX, SY = WHALE.baseShiftY;
+  for (const w of whale) { w[0][0] += SX; w[0][1] += SY; }
+  for (const q of [finR.pivot, finL.pivot, tailRoot]) { q[0] += SX; q[1] += SY; }
   const all = [...whale.map(w => w[0]), ...band.map(b => b.p)];
   const iterations = relax(all, 1.3);
   const layerOf = p => {
@@ -266,7 +267,7 @@ function buildWhale() {
   const v = a => a.map(r4);
   return { ...c, relaxIterations: iterations, tables: {
     parts: {
-      whale: { kind: 'root', parent: null, pivot: v([SX, section(rootT).yc, 0]), note: 'whole-whale path/tilt applies to every objectId whale drone' },
+      whale: { kind: 'root', parent: null, pivot: v([SX, section(rootT).yc + SY, 0]), note: 'whole-whale path/tilt applies to every objectId whale drone' },
       tail: { parent: 'whale', pivot: v(tailRoot), axis: [0, 0, 1], motion: 'swing up/down about the peduncle (rotation in the x-y plane); +angle (right-hand rule about +z) moves the flukes down' },
       finR: { parent: 'whale', side: '+z audience side (near fin)', pivot: v(finR.pivot), axis: v(finR.axis), direction: v(finR.direction), chord: v(finR.chord), length: finR.length,
         motion: 'stroke about the shoulder: rotation about axis (blade normal) sweeps the fin in its blade plane; +angle moves the tip toward +chord (leading edge, forward-down)' },
@@ -338,23 +339,27 @@ function buildWhaleFinal() {
   const isBand = src.cols.objectId.map(o => o === 'band');
   const c = collector(['objectId', 'partId', 'u', 's', 'bandRow', 'layer']);
   src.points.forEach((p, k) => { if (!isBand[k]) c.push(tf(p), { objectId: 'whale', partId: src.cols.partId[k], u: src.cols.u[k], layer: src.cols.layer[k] }); });
-  const top = Math.max(...c.points.map(p => p[1])), y0 = top + bandClearance + 1.2; // 1.2 = band wobble amplitude
+  const sp = src.tables.parts, v = a => a.map(r4), wt = src.tables.whale;
+  const joint = p => ({ ...p, pivot: v(tf(p.pivot)), ...(p.length ? { length: p.length * S } : {}) });
+  const parts = { whale: { ...sp.whale, pivot: v(C) }, tail: joint(sp.tail), finR: joint(sp.finR), finL: joint(sp.finL) };
+  const whaleTable = { ...wt, length: wt.length * S, headX: r4(tf([wt.headX, 0, 0])[0]), tailTipX: r4(tf([wt.tailTipX, 0, 0])[0]), pedunclePivotX: r4(tf([wt.pedunclePivotX, 0, 0])[0]) };
+  // Band clearance from the moving whale: the highest point over the end-cue beat (tail, fins, body flex), sampled every 10 ms.
+  const fm = createWhaleFinalMotion(c.points.flat(), { drone: c.cols, parts, whale: whaleTable, final: { scale: S } }), pose = c.points.flat(), out = pose.slice();
+  let top = -Infinity;
+  for (let t = WINDOWS.final[0]; t <= WINDOWS.final[1]; t += .01) { fm.apply(t, out); for (let k = 1; k < out.length; k += 3) top = Math.max(top, out[k]); }
+  const y0 = top + bandClearance + 1.2; // 1.2 = band wobble amplitude
   const rows = [{ z: 18, y: y0 }, { z: 0, y: y0 + 1.5 }, { z: -18, y: y0 + 3 }];
   rows.forEach((row, ri) => { for (let j = 0; j < 60; j++) {
     const sj = j / 59;
     c.push([-bandWidth / 2 + bandWidth * sj, row.y + 1.2 * Math.sin(TAU * 1.4 * sj + ri * 1.1), C[2] + row.z], { objectId: 'band', partId: 'band', s: sj, bandRow: ri, layer: ri === 0 ? 'front' : ri === 1 ? 'depth' : 'back' });
   } });
-  const sp = src.tables.parts, v = a => a.map(r4), wt = src.tables.whale;
-  const joint = p => ({ ...p, pivot: v(tf(p.pivot)), ...(p.length ? { length: p.length * S } : {}) });
   const whaleYs = c.points.filter((_, k) => c.cols.objectId[k] === 'whale').map(p => p[1]);
-  const cue = CUES.find(r => r.toPose === 'P_SEA_WHALE_FINAL'), cols = c.cols; // finalU stagger (cues.js): whale u, band s
-  const stagger = cue.stagger && { spread: cue.stagger.spread, delay: t => cols.objectId[t] === 'whale' ? cols.u[t] : cols.s[t] };
-  return { ...c, stagger, relaxIterations: src.relaxIterations, tables: {
+  return { ...c, relaxIterations: src.relaxIterations, tables: {
     parts: {
-      whale: { ...sp.whale, pivot: v(C) }, tail: joint(sp.tail), finR: joint(sp.finR), finL: joint(sp.finL),
+      ...parts,
       band: { ...sp.band, pivot: v([0, y0 + 1.5, C[2]]), rows: rows.map((r, i) => ({ row: i, y: r4(r.y), z: C[2] + r.z, count: 60 })), note: 's 0 = x -bandWidth/2 .. 1 = +bandWidth/2; dim surface line above the final whale' },
     },
-    whale: { ...wt, length: wt.length * S, headX: r4(tf([wt.headX, 0, 0])[0]), tailTipX: r4(tf([wt.tailTipX, 0, 0])[0]), pedunclePivotX: r4(tf([wt.pedunclePivotX, 0, 0])[0]),
+    whale: { ...whaleTable, movingTopY: r4(top),
       bodyY: [r4(C[1] + S * (wt.bodyY[0] - W0[1])), r4(C[1] + S * (wt.bodyY[1] - W0[1]))], allY: [r4(Math.min(...whaleYs)), r4(Math.max(...whaleYs))],
       u: 'u = (headX - x) / length at rest: 0 snout .. 1 fluke tips' },
     final: { scale: S, centre: C, sourcePivot: W0, bandClearance, note: 'P_SEA_WHALE wireframe scaled about its pivot to centre; joints use the scaled pivots' },
@@ -362,11 +367,11 @@ function buildWhaleFinal() {
 }
 
 // Straight easeInOut moves can still pass two drones close mid-flight. Swap one drone of the closest pair with a
-// drone whose target is near its own while that raises the move's minimum distance (at most 30 swaps; a no-op when the move is already >= 1.0 m).
-// stagger (optional) = { spread, delay(targetIndex) } mirrors the cue's stagger (score.js), so the check follows the real paths.
+// drone whose target is near its own while that raises the move's minimum distance (at most 60 swaps; a no-op when the move is already >= 1.0 m).
+// stagger (optional) = { spread, delay(drone, a) } mirrors the cue's stagger (score.js), so the check follows the real paths.
 function repairCrossings(from, targets, a, label, stagger = null) {
   const steps = stagger ? 4 * show.moveCheckSteps : show.moveCheckSteps, sp = stagger ? stagger.spread : 0; // staggered paths turn sharper: sample finer
-  const prog = (i, k) => eases.easeInOut(Math.min(1, Math.max(0, (k / steps - (sp ? stagger.delay(a[i]) * sp : 0)) / (1 - sp))));
+  const prog = (i, k) => eases.easeInOut(Math.min(1, Math.max(0, (k / steps - (sp ? stagger.delay(i, a) * sp : 0)) / (1 - sp))));
   const pos = (i, k) => { const p = from[i], q = targets[a[i]], u = prog(i, k); return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u]; };
   const closest = () => {
     let best = Infinity, bi = -1, bj = -1;
@@ -388,7 +393,7 @@ function repairCrossings(from, targets, a, label, stagger = null) {
     return best;
   };
   let swaps = 0;
-  for (let it = 0; it < 30; it++) {
+  for (let it = 0; it < 60; it++) {
     const [d, i, j] = closest();
     if (d >= 1.0) break;
     // Candidates: swap i or j with a drone that starts within 12 m and owns one of the 12 targets nearest to its own; keep the best.
@@ -430,6 +435,15 @@ const ends = {
   P_SEA_WHALE: { id: 'P_SEA_WHALE_END', at: WINDOWS.whale[1], motion: createWhaleMotion },
   P_SEA_JELLY: { id: 'P_SEA_JELLY_END', at: WINDOWS.jelly[1], motion: createJellyMotion },
 };
+// Moves whose cue stagger is keyed by whale u / band s (cues.js whaleU, finalU): the crossing repair follows it.
+// Into the whale and the final whale the delay belongs to the target slot; into the jelly it is the drone's own whale u.
+function staggerFor(name, target) {
+  const cue = CUES.find(r => r.toPose === name && r.moveSec > 0), key = cue?.stagger?.key, spread = cue?.stagger?.spread;
+  const us = (c, t) => c.objectId[t] === 'whale' ? c.u[t] : c.s[t];
+  if (key === 'finalU' || (key === 'whaleU' && name === 'P_SEA_WHALE')) return { spread, delay: (i, a) => us(target.cols, a[i]) };
+  if (key === 'whaleU') { const w = meta.P_SEA_WHALE.drone; return { spread, delay: i => us(w, i) }; }
+  return null;
+}
 const moves = [];
 let previous = air, previousName = 'P_AIR';
 for (const [name, build] of builders) {
@@ -437,7 +451,7 @@ for (const [name, build] of builders) {
   if (target.points.length !== N) fail(name + ' has ' + target.points.length + ' targets, expected ' + N);
   const within = minDistance(target.points);
   if (!(within.min >= 1.0)) fail(name + ' min distance ' + within.min.toFixed(3) + ' m < 1.0 m (targets ' + within.pair + ')');
-  const a = repairCrossings(previous, target.points, assign(previous, target.points, previousName + ' -> ' + name), previousName + ' -> ' + name, target.stagger);
+  const a = repairCrossings(previous, target.points, assign(previous, target.points, previousName + ' -> ' + name), previousName + ' -> ' + name, staggerFor(name, target));
   const pose = Array.from(a, j => target.points[j].slice());
   const drone = {};
   for (const [key, col] of Object.entries(target.cols)) {
@@ -513,10 +527,10 @@ for (const [name, table] of Object.entries(budgets)) {
 const clusterSizes = countBy(D('P_SEA_SCHOOL').clusterId);
 for (const [id, n] of Object.entries(clusterSizes)) if (n < 190 || n > 263) fail('school cluster ' + id + ' size ' + n + ' outside ~200-250');
 // Straight-line transitions, sampled like build-formations (stored precision, easeInOut, moveCheckSteps);
-// the final move follows its cue stagger (finalU, sampled 4x finer).
+// moves staggered by whale u / band s follow their cue stagger (whaleU, finalU; sampled 4x finer).
 const poseOf = name => name === 'P_AIR' ? air : poses[name];
-const finalCue = CUES.find(r => r.toPose === 'P_SEA_WHALE_FINAL'), fd = D('P_SEA_WHALE_FINAL');
-const staggerOf = { P_SEA_WHALE_FINAL: finalCue.stagger && { spread: finalCue.stagger.spread, delay: Array.from(fd.objectId, (o, i) => o === 'whale' ? fd.u[i] : fd.s[i]) } };
+const keys = staggerKeys({ count: N, poses: { P_AIR: airFlat }, meta }), staggerOf = {};
+for (const c of CUES) if (c.moveSec > 0 && (c.stagger?.key === 'whaleU' || c.stagger?.key === 'finalU')) staggerOf[c.toPose] = { spread: c.stagger.spread, delay: keys[c.stagger.key] };
 const transitions = [];
 for (const [from, to] of moves) {
   const A = poseOf(from), B = poseOf(to), a = A.flat(), b = B.flat(), p = new Float64Array(3 * N), st = staggerOf[to];

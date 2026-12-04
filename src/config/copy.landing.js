@@ -37,7 +37,5 @@ export default {
         ' / ',
         { text: 'Pretendard', href: '/licenses/Pretendard-OFL.txt' },
       ],
-      '만든 사람: (이름)',
-      '확인 일자: 2026-12-02',
   ],
 };

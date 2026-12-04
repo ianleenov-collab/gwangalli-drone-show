@@ -71,7 +71,10 @@ export function resolveTap({ camera, rect, clientX, clientY, positions, brightne
  * Wires taps to the gust. getFrame returns the last evaluated frame (base positions, never composed).
  * tapAt takes client coordinates; tapCenter taps the middle of the canvas (for a future keyboard button).
  */
-export function createGustControl({ gust, canvas, camera, getFrame, now = () => performance.now(), onChange = () => {} }) {
+export function createGustControl({
+  gust, canvas, camera, getFrame, now = () => performance.now(), onChange = () => {}, onGust = () => {},
+  vibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' ? ms => navigator.vibrate(ms) : () => {},
+}) {
   function tapAt(clientX, clientY) {
     const frame = getFrame(), program = frame?.program;
     if (!program) return false;
@@ -80,7 +83,12 @@ export function createGustControl({ gust, canvas, camera, getFrame, now = () => 
       positions: frame.positions, brightness: frame.brightness, count: gust.count, center: program.camera.center,
     });
     if (!target) return false;
-    gust.tap({ ...target, basePositions: frame.positions, baseBrightness: frame.brightness, nowMs: now() });
+    const nowMs = now();
+    const { pushed } = gust.tap({ ...target, basePositions: frame.positions, baseBrightness: frame.brightness, nowMs });
+    onGust({ origin: target.origin, normal: target.normal, nowMs, pushed });
+    if (pushed > 0) {
+      try { vibrate(12); } catch { /* Haptics are optional; an unavailable device must not interrupt a tap. */ }
+    }
     onChange();
     return true;
   }

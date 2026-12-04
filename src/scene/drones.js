@@ -6,7 +6,7 @@ import { displayedColor, isWhiteFamily } from './temperature.js';
 
 const luminance = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
 
-const VERT = /* glsl */ `
+export const VERT = /* glsl */ `
 uniform float uResY;        // drawing buffer height in px
 uniform float uMinPx;
 uniform float uMaxPx;
@@ -36,6 +36,8 @@ attribute vec3 aSpacingB;
 uniform float uTime;        // seconds, cosmetic only
 uniform float uShimmer;     // 0 with prefers-reduced-motion
 attribute vec3 aLight;      // x fixed brightness offset, y shimmer rate (rad/s), z shimmer phase
+uniform float uPointMaxPx;  // ALIASED_POINT_SIZE_RANGE max: the long reflection sprite must not exceed it
+varying float vPhase;       // per-drone phase for the reflection ripple bands
 #endif
 varying vec3 vColor;
 varying float vAlpha;
@@ -70,6 +72,9 @@ void main() {
   float cue = uDepthCueStrength * (1.0 - smoothstep(118.0, 150.0, length(position.xz)));
   float depthSize = mix(1.0, mix(uNearSize, uFarSize, t), cue);
   gl_PointSize = clamp(raw, uMinPx * mul, uMaxPx * mul) * depthSize;
+#ifdef DRONE_LIGHT
+  gl_PointSize = min(gl_PointSize, uPointMaxPx);
+#endif
   float near = smoothstep(uNearStart, uNearEnd, depth);        // fade points closer than ~3 m
   // reflections: a small sprite never boosts brightness; drones keep full brightness at distance (beads must stay visible)
   float small = uMirror > 0.5 ? clamp(raw / (uMinPx * mul), 0.55, 1.0) : 1.0;
@@ -81,17 +86,46 @@ void main() {
   // Fixed per-drone offset (+-15%) and a slow 0.85..1.0 shimmer with its own period.
   float shimmer = 0.85 + 0.075 * (1.0 + sin(uTime * aLight.y + aLight.z));
   vAlpha *= (1.0 + aLight.x) * mix(1.0, shimmer, uShimmer);
+  vPhase = aLight.z;
 #endif
   vColor = aColor;
   gl_Position = projectionMatrix * mv;
 }`;
 
-const FRAG = /* glsl */ `
+export const FRAG = /* glsl */ `
 uniform float uStretch;
 uniform float uMirror;
 varying vec3 vColor;
 varying float vAlpha;
+#ifdef DRONE_LIGHT
+uniform float uTime;
+uniform float uShimmer;      // 0 with prefers-reduced-motion: freezes the ripple drift
+uniform float uColW;         // reflection column half width (sprite units)
+uniform float uBandFreq;     // ripple bands: radians per sprite unit along the column
+uniform float uBandSpeed;    // band drift rad/s
+uniform float uBandDepth;    // 0..1 band contrast
+uniform float uWobble;       // horizontal wobble of each band (sprite units)
+uniform float uEndFade;      // fade toward the column ends starts here (0..1)
+uniform float uMirrorGain;   // keeps the total reflected light equal to the old round blob
+varying float vPhase;
+#endif
 void main() {
+#ifdef DRONE_LIGHT
+  if (uMirror > 0.5) {
+    // Drone reflection: a long narrow column cut into drifting ripple bands. City-light reflections never reach this branch.
+    vec2 q = (gl_PointCoord - 0.5) * 2.0;
+    float tt = uTime * uShimmer;
+    float wave = q.y * uBandFreq + tt * uBandSpeed + vPhase;
+    q.x += uWobble * sin(q.y * uBandFreq * 0.6 + tt * uBandSpeed * 0.7 + vPhase * 1.7);
+    if (abs(q.x) > 1.0 || abs(q.y) > 1.0 || vAlpha <= 0.0) discard;
+    float cx = q.x / uColW;
+    float across = exp(-cx * cx * 4.0);
+    float along = 1.0 - smoothstep(uEndFade, 1.0, abs(q.y));
+    float band = 1.0 - uBandDepth + uBandDepth * sin(wave);
+    gl_FragColor = vec4(vColor, min(across * along * band * uMirrorGain * vAlpha, 1.0));
+    return;
+  }
+#endif
   vec2 c = (gl_PointCoord - 0.5) * 2.0;
   c.x /= uStretch;                       // narrow the widened sprite into a vertical reflection
   float d = length(c);
@@ -104,10 +138,11 @@ void main() {
 #ifdef DRONE_LIGHT
   if (uMirror < 0.5) {
     // Two-stage halo (soft outer glow + inner halo), bright core, and a small white centre that keeps the hue readable.
-    float e = exp(-d * d * 3.5);
-    float outer = e * (1.0 - smoothstep(0.75, 1.0, d)) * 0.16;
-    float inner = e * e * (1.0 - smoothstep(0.6, 0.9, d)) * 0.24;
-    profile = outer + inner + core * 0.7;
+    // E2: same bright core as before, shorter and fainter glow so neighbouring dots keep a dark gap.
+    float e = exp(-d * d * 4.5);
+    float outer = e * (1.0 - smoothstep(0.62, 0.92, d)) * 0.11;
+    float inner = e * e * (1.0 - smoothstep(0.5, 0.82, d)) * 0.2;
+    profile = outer + inner + core * 0.75;
     col = mix(vColor, vec3(1.0), (1.0 - smoothstep(0.07, 0.2, d)) * 0.55);
   }
 #endif
@@ -133,6 +168,7 @@ export function createPointUniforms(renderer) {
     uMirrorBright: { value: p.mirrorBrightness },
     uMirrorSizeMul: { value: p.mirrorSizeMul },
     uMirrorMaxZ: { value: p.mirrorMaxZ },
+    uPointMaxPx: { value: range[1] },
   };
 }
 
@@ -149,7 +185,14 @@ export function createPointMaterial(shared, { worldSize, mirror = false, backgro
     ...(droneLight ? { defines: { DRONE_LIGHT: '' } } : {}),
     uniforms: {
       ...shared,
-      ...(droneLight ? { uTime: { value: 0 }, uShimmer: { value: 1 } } : {}),
+      ...(droneLight ? {
+        uTime: { value: 0 }, uShimmer: { value: 1 },
+        uPointMaxPx: shared.uPointMaxPx ?? { value: 1e4 },
+        uColW: { value: show.points.mirrorColumnWidth }, uBandFreq: { value: show.points.mirrorBandFreq },
+        uBandSpeed: { value: show.points.mirrorBandSpeed }, uBandDepth: { value: show.points.mirrorBandDepth },
+        uWobble: { value: show.points.mirrorWobble }, uEndFade: { value: show.points.mirrorEndFade },
+        uMirrorGain: { value: show.points.mirrorEnergyGain },
+      } : {}),
       ...(background ? { uMinPx: shared.uBackgroundMinPx, uMaxPx: shared.uBackgroundMaxPx } : {}),
       ...(bead ? { uMinPx: shared.uBeadMinPx } : {}),
       uFocusDepth: { value: 0 },
@@ -162,6 +205,8 @@ export function createPointMaterial(shared, { worldSize, mirror = false, backgro
       uEdgeSized: { value: 0 },
       uBeadSpacingRatio: { value: show.points.beadSpacingRatio },
       uMirrorBright: { value: background ? 0.22 : show.points.mirrorBrightness },
+      // Drone reflections use their own, longer sprite; city-light reflections keep the shared mirrorSizeMul.
+      ...(droneLight && mirror ? { uMirrorSizeMul: { value: show.points.droneMirrorSizeMul } } : {}),
       uWorldSize: { value: worldSize },
       uMirror: { value: mirror ? 1 : 0 },
       uStretch: { value: mirror ? show.points.mirrorStretch : 1 },
@@ -221,6 +266,8 @@ export function createDrones(scene, shared, { reducedMotion = false } = {}) {
   const A = geometry.attributes,focus=new THREE.Vector3(),mirrorFocus=new THREE.Vector3();
   let shimmerOn = !reducedMotion;
   return {
+    // Upload buffers (displayed colors, gain, brightness, scale) for layers that follow the drones, e.g. trails.
+    attributes: A,
     setReducedMotion(value) { shimmerOn = !value; },
     // render: optional { positions, brightness } (gust-composed). Colors, scales, spacing and focus stay on the base frame.
     update(frame, temperature = 4000, camera = null, render = null) {
