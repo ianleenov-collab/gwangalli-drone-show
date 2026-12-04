@@ -30,7 +30,7 @@ export function createStageInput({
   const distance = () => {
     const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y);
   };
-  setMode(false); hint.textContent = copy.look.hint; hint.hidden = coarse;
+  setMode(false); hint.textContent = coarse ? copy.look.hintTouch : copy.look.hint; hint.hidden = false;
   on(button, 'click', () => lookMode ? release() : setMode(true));
   const startsOnCanvas = e => e.target === canvas && !e.target.closest('button, input, a, [data-panel], [role="group"]') &&
     (e.pointerType !== 'mouse' || e.button === 0) && e.isPrimary !== false;

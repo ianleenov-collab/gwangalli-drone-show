@@ -266,8 +266,6 @@ export function createDrones(scene, shared, { reducedMotion = false } = {}) {
   const A = geometry.attributes,focus=new THREE.Vector3(),mirrorFocus=new THREE.Vector3();
   let shimmerOn = !reducedMotion;
   return {
-    // Upload buffers (displayed colors, gain, brightness, scale) for layers that follow the drones, e.g. trails.
-    attributes: A,
     setReducedMotion(value) { shimmerOn = !value; },
     // render: optional { positions, brightness } (gust-composed). Colors, scales, spacing and focus stay on the base frame.
     update(frame, temperature = 4000, camera = null, render = null) {

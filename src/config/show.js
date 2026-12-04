@@ -79,18 +79,9 @@ export const show = {
     mirrorEndFade: 0.45,      // fade to zero starts here (0 = center, 1 = column end)
     mirrorEnergyGain: 0.482,  // keeps total reflected light = old round blob (check-drones.mjs recomputes it)
   },
-  // Motion trails behind moving drones (no trails on reflections).
-  trails: {
-    lagSec: 0.25,             // tail end = drawn position of this many SHOW seconds ago
-    reducedMotionLagMul: 0.5, // prefers-reduced-motion: half the lag
-    minSpeed: 2,              // m/s: no tail at or below this
-    fullSpeed: 12,            // m/s: full strength at or above this
-    maxSpeed: 250,            // m/s: faster than this is a teleport, no tail
-    maxStepSec: 1,            // a forward step larger than this is treated as a jump
-    gain: 0.35,               // head brightness = color x brightness x gain
-    widthFrac: 0.4,           // ribbon width as a fraction of the drone sprite px (about the core size)
-    waterY: 0,                // drones at or below this height get no tail
-  },
+  // First screen before any playback: a formed scene (show second per program) dimmed behind the title panel.
+  // lift: the preview is drawn this fraction of the screen height higher, so the title panel does not cover it.
+  preview: { sec: { countdown: 46, deepsea: 52 }, dim: .8, lift: { portrait: .22, landscape: .15 } },
   world: {
     fogDensity: 0.00016, skyRadius: 4500, shoreZ: 40,
     bridge: { z: -1500, halfSpan: 900, towerX: 350, towerH: 220, deckY: 35, anchorY: 30, midY: 60 },

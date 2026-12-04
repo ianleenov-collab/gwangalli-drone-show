@@ -4,17 +4,33 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>광안리 M 드론라이트쇼</title>
+  <meta name="description" content="부산 광안리 M 드론라이트쇼 소개와 가상 체험(비공식). 광안리해변, 10~2월 매주 토요일 19:00·21:00, 무료. 12월 공연 일정과 관람 정보." />
+  <meta name="theme-color" content="#0b1124" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:url" content="https://gwangalli-drone-show.vercel.app/" />
+  <meta property="og:title" content="광안리 M 드론라이트쇼 · 비공식 체험" />
+  <meta property="og:description" content="광안리해변, 10~2월 매주 토요일 19:00·21:00, 무료. 드론 1,000대 가상 체험과 12월 공연 일정." />
+  <meta property="og:image" content="https://gwangalli-drone-show.vercel.app/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="밤바다 위로 도약하는 고래 모양의 드론 대형(자체 도안)" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="/src/styles/tokens.css" />
 </head>
 <body>
   <section id="experience" aria-labelledby="hero-title">
     <div class="stage" id="stage">
-      <canvas id="gl"></canvas>
+      <canvas id="gl" tabindex="0" role="button" aria-label="대형 가운데에 바람 보내기 (Enter·Space)"></canvas>
 
       <!-- plain HTML: stays visible if WebGL or JS fails -->
       <div class="hero" id="hero">
         <p class="hero-tag" data-copy="hero.tag">비공식 체험</p>
         <h1 id="hero-title" data-copy="hero.title">광안리 M 드론라이트쇼</h1>
+        <p class="hero-facts" data-copy="hero.facts">광안리해변 · 10~2월 매주 토요일 19:00, 21:00 · 무료</p>
         <p class="hero-lead" data-copy="hero.lead">실제 공연과 다른 가상 장면입니다. 쇼를 고르면 시작하고, 화면을 누르면 드론에 바람이 붑니다.</p>
         <div class="hero-shows" role="group" aria-label="쇼 선택">
           <button type="button" data-hero-program="countdown" aria-pressed="false">2027 카운트다운</button>
@@ -34,28 +50,17 @@
           <button type="button" id="prev-btn">이전 장면</button>
           <button type="button" id="next-btn">다음 장면</button>
         </div>
-        <div class="view-group" role="group" id="view-seg" aria-label="추천 시점">
-          <button type="button" data-view="formationOblique" aria-pressed="false">대형</button>
-          <button type="button" data-view="beachFront" aria-pressed="false">해변</button>
-          <button type="button" id="recommend-btn" aria-pressed="true">추천 시점</button>
-          <button type="button" id="zoom-out-btn" aria-label="−">−</button>
-          <button type="button" id="zoom-in-btn" aria-label="+">+</button>
+        <div class="view-group" role="group" id="view-seg" aria-label="시점">
+          <button type="button" id="view-cycle" class="view-cycle">시점: 추천</button>
         </div>
         <div class="stage-group" role="group" aria-label="둘러보기">
           <button type="button" id="look-btn" aria-pressed="false">둘러보기</button>
-          <button type="button" id="info-btn">공연 정보 ↓</button>
-          <button type="button" id="effects-btn" aria-expanded="false" aria-controls="effects-panel">효과</button>
+          <button type="button" id="info-btn">공연 정보<span class="btn-arrow"> ↓</span></button>
         </div>
         <div class="program-group" role="group" aria-label="쇼 선택">
           <button type="button" data-program="countdown" aria-pressed="true">2027 카운트다운</button>
           <button type="button" data-program="deepsea" aria-pressed="false">심해</button>
         </div>
-      </div>
-      <div class="effects-panel" id="effects-panel" data-panel hidden>
-        <label for="temperature">색온도</label>
-        <input id="temperature" type="range" min="2700" max="6500" step="100" value="4000" />
-        <div class="temperature-ends"><span>따뜻함</span><span>차가움</span></div>
-        <div class="laser-row"><span id="laser-label">레이저</span><button type="button" id="laser-btn" aria-describedby="laser-label" aria-pressed="false">꺼짐</button></div>
       </div>
       <p class="look-hint" id="look-hint" hidden></p>
     </div>

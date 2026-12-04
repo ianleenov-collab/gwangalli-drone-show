@@ -12,6 +12,7 @@ import { programs, programById, programFromSearch, DEFAULT_PROGRAM_ID } from '..
 import { createCountdownProgram } from '../src/show/countdown.js';
 import { createClock as createProgramClock, applyDebugTime } from '../src/time/clock.js';
 import { createProgramSelection } from '../src/time/selection.js';
+import { createOffscreenPause } from '../src/time/offscreen-pause.js';
 import { cameraPose, allocCameraPose, createRig, formationDistance as distanceOf, programFits } from '../src/camera/rig.js';
 import { createCamera } from '../src/scene/camera.js';
 import { createDrones, createPointUniforms } from '../src/scene/drones.js';
@@ -258,7 +259,7 @@ check('title: shown at 0 s while paused, fades as soon as playback starts or tim
   title.update(evaluateShow(0),true);assert.equal(hero.classes.has('is-faded'),true);
   title.update(evaluateShow(0),false);assert.equal(hero.classes.has('is-faded'),false);
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
-  assert.ok(main.includes('title.update(f,clock.playing)'));
+  assert.ok(main.includes('title.update({sec:clock.sec},clock.playing)'));
 });
 check('title: collapsed line is shown exactly when the hero is faded and names the current program',()=>{
   const {hero,line,title}=titleFixture();
@@ -353,17 +354,15 @@ function inputFixture(coarse=false, actualRig=null) {
     leave:()=>observeCallback([{isIntersecting:false}]),get disconnected(){return disconnected;}};
 }
 function panelFixture() {
-  const nodes=new Map(),views=['formationOblique','beachFront'].map(view=>{
-    const button=new Surface();button.dataset.view=view;return button;
-  });
-  const root={querySelectorAll:()=>views,querySelector:s=>{
+  const nodes=new Map();
+  const root={querySelectorAll:()=>[],querySelector:s=>{
     if(!nodes.has(s))nodes.set(s,new Surface());return nodes.get(s);
   }};
   const rig=createRig({reducedMotion:true}),f=inputFixture(true);
   let playing=false,prev=0,next=0,scrollOptions;
   const clock={get playing(){return playing;},toggle(){playing=!playing;},prev(){prev++;},next(){next++;},onChange(){}};
   const panel=createPanel({root,clock,rig,input:f.input,landing:{scrollIntoView:options=>{scrollOptions=options;}},reducedMotion:true});
-  return {panel,root,nodes,views,rig,f,clock,get jumps(){return [prev,next];},get scrollOptions(){return scrollOptions;}};
+  return {panel,root,nodes,rig,f,clock,get jumps(){return [prev,next];},get scrollOptions(){return scrollOptions;}};
 }
 const near=(a,b,epsilon=1e-6)=>assert.ok(Math.abs(a-b)<epsilon,`${a} != ${b}`);
 
@@ -643,7 +642,7 @@ check('input: orbit distance and beach FOV release page scroll at both zoom limi
   }
   const phone=inputFixture(true);phone.button.emit('click');
   assert.equal(phone.canvas.emit('wheel',{deltaY:100}).prevented,false);
-  assert.deepEqual(phone.zooms,[]);assert.equal(phone.hint.hidden,true);
+  assert.deepEqual(phone.zooms,[]);assert.equal(phone.hint.hidden,false);assert.equal(phone.hint.textContent,copy.look.hintTouch);
   assert.equal(inputFixture().hint.textContent,copy.look.hint);
 });
 check('reflections: drone gain capped below 20%, soft vertical streaks, background reflections below drone lights',()=>{
@@ -670,29 +669,60 @@ check('input: controls/panels/links cannot begin gestures; cancellation and capt
   f.canvas.emit('pointerdown');f.canvas.emit('pointercancel');assert.equal(f.input.pointerCount,0);
   f.canvas.emit('pointerdown');f.canvas.releasePointerCapture(1);assert.equal(f.input.pointerCount,0);
 });
-check('panel: playback/cue buttons, recommendation, zoom, effects state and information release are wired',()=>{
+check('panel: playback/cue buttons, the single view button and information release are wired; removed controls stay gone',()=>{
   const f=panelFixture(),frame=evaluateShow(41);f.rig.update(frame,16/9);f.panel.update(frame);
   const click=s=>f.root.querySelector(s).emit('click');
   click('#play-btn');f.panel.update(frame);assert.equal(f.root.querySelector('#play-btn').textContent,'일시정지');
   click('#prev-btn');click('#next-btn');assert.deepEqual(f.jumps,[1,1]);
-  f.views[0].emit('click');const d=f.rig.state.distance;click('#zoom-in-btn');assert.ok(f.rig.state.distance<d);
-  click('#zoom-out-btn');near(f.rig.state.distance,d);click('#recommend-btn');assert.equal(f.rig.automatic,true);
-  const effects=f.root.querySelector('#effects-panel');effects.hidden=true;click('#effects-btn');assert.equal(effects.hidden,false);
-  const slider=f.root.querySelector('#temperature');slider.value='6500';slider.emit('input');assert.equal(f.panel.state.temperature,6500);
-  const laser=f.root.querySelector('#laser-btn');
-  assert.equal(laser.attributes['aria-pressed'],'false');assert.equal(laser.textContent,'꺼짐');
-  click('#laser-btn');assert.equal(f.panel.state.laser,true);assert.equal(laser.attributes['aria-pressed'],'true');assert.equal(laser.textContent,'켜짐');
-  click('#laser-btn');assert.equal(f.panel.state.laser,false);assert.equal(laser.attributes['aria-pressed'],'false');assert.equal(laser.textContent,'꺼짐');
+  assert.equal(f.rig.automatic,true);
+  // The one view button: 추천 -> the other view -> 추천, label follows.
+  const cycle=f.root.querySelector('#view-cycle'),shown=f.rig.view;f.panel.update(frame);assert.equal(cycle.textContent,'시점: 추천');
+  click('#view-cycle');assert.equal(f.rig.automatic,false);f.rig.update(frame,16/9);assert.notEqual(f.rig.view,shown);f.panel.update(frame);
+  assert.equal(cycle.textContent,'시점: '+(f.rig.view==='beachFront'?'해변':'대형'));
+  click('#view-cycle');assert.equal(f.rig.automatic,true);f.panel.update(frame);assert.equal(cycle.textContent,'시점: 추천');
+  assert.deepEqual(f.panel.state,{temperature:4000,laser:false});   // fixed render defaults, no controls
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-  assert.match(html,/id="laser-btn"[^>]*aria-pressed="false">꺼짐</);
+  for(const id of ['recommend-btn','zoom-out-btn','zoom-in-btn','effects-btn','effects-panel','temperature','laser-btn','laser-label'])assert.ok(!html.includes('id="'+id+'"'),id);
+  assert.ok(!html.includes('data-view')&&!html.includes('effects-panel'));
+  for(const id of ['play-btn','prev-btn','next-btn','view-cycle','info-btn','look-btn'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.equal((html.match(/data-program="/g)||[]).length,2);
+  const panelSource=readFileSync(new URL('../src/ui/panel.js',import.meta.url),'utf8'),css=readFileSync(new URL('../src/styles/experience.css',import.meta.url),'utf8');
+  assert.ok(!/recommend-btn|zoom-in-btn|zoom-out-btn|effects|data-view|#temperature|laser-btn/.test(panelSource));
+  assert.ok(!/effects-|temperature-ends|laser-row|data-view|recommend-btn/.test(css));
+  assert.ok(!/[.]view-cycles*{s*display:s*none/.test(css),'#view-cycle is shown at every width');
+  // 둘러보기 is touch-only: hidden from main.js unless the pointer is coarse.
+  const mainSource=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  assert.ok(mainSource.includes("$('#look-btn').hidden=!coarse"));assert.ok(mainSource.includes("const coarse=window.matchMedia('(pointer: coarse)').matches"));
+  assert.ok(!mainSource.includes('effects-panel')&&!mainSource.includes('--effects-height'));
+  // Offscreen pause uses the latest observer entry and resumes only its own pause; the first-screen show buttons hand focus to play.
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  assert.ok(main.includes('createOffscreenPause({clock,canResume:()=>!contextLost&&!document.hidden})'));
+  assert.ok(main.includes('offscreen.onEntries(entries)'));
+  assert.ok(/contextLost=true;offscreen[.]cancel[(][)];clock[.]pause[(][)]/.test(main));
+  assert.ok(main.includes('if(!started&&(clock.playing||clock.sec>0)) {started=true;gust.reset();ring.reset();}'));
+  assert.match(html,/<canvas id="gl"[^>]*role="button"[^>]*aria-label="대형 가운데에 바람 보내기 [(]Enter·Space[)]"/);
+  assert.ok(main.includes("$('#play-btn').focus({preventScroll:true})"));
   f.f.button.emit('click');f.f.canvas.emit('pointerdown');click('#info-btn');assert.equal(f.f.input.lookMode,false);
   assert.equal(f.f.canvas.style.touchAction,'pan-y');assert.deepEqual(f.scrollOptions,{behavior:'instant',block:'start'});
 });
-check('temperature: slider changes uploaded white only; evaluateShow arrays and non-white colors are unchanged',()=>{
+check('offscreen pause: pauses and resumes only its own pause; cancel, manual pause, batches, canResume, ended',()=>{
+  const mk=(canResume=()=>true)=>{
+    const clock={playing:false,sec:5,program:{durationSec:60},play(){this.playing=true;},pause(){this.playing=false;}};
+    return {clock,op:createOffscreenPause({clock,canResume})};
+  };
+  const out=[{isIntersecting:false}],inn=[{isIntersecting:true}];
+  let t=mk();t.clock.playing=true;t.op.onEntries(out);assert.equal(t.clock.playing,false);t.op.onEntries(inn);assert.equal(t.clock.playing,true);
+  t=mk();t.clock.playing=true;t.op.onEntries(out);t.op.cancel();t.op.onEntries(inn);assert.equal(t.clock.playing,false);
+  t=mk();t.op.onEntries(out);t.op.onEntries(inn);assert.equal(t.clock.playing,false);
+  t=mk();t.clock.playing=true;t.op.onEntries([out[0],inn[0]]);assert.equal(t.clock.playing,true);
+  let ok=false;t=mk(()=>ok);t.clock.playing=true;t.op.onEntries(out);t.op.onEntries(inn);assert.equal(t.clock.playing,false);
+  t=mk();t.clock.playing=true;t.op.onEntries(out);t.clock.sec=60;t.op.onEntries(inn);assert.equal(t.clock.playing,false);
+});
+check('temperature: the render temperature changes uploaded white only; evaluateShow arrays and non-white colors are unchanged',()=>{
   const frame=evaluateShow(41),before=snapshot(frame),scene=new THREE.Scene(),drones=createDrones(scene,{}),f=panelFixture();
-  const slider=f.root.querySelector('#temperature');let warm,cool;
+  let warm,cool;
   for(const value of [2700,6500]){
-    slider.value=String(value);slider.emit('input');drones.update(frame,f.panel.state.temperature);
+    f.panel.state.temperature=value;drones.update(frame,f.panel.state.temperature);
     const colors=scene.children[0].geometry.attributes.aColor.array;
     if(value===2700)warm=Array.from(colors.slice(1248,1251));else cool=Array.from(colors.slice(1248,1251));
     assert.deepEqual(snapshot(frame),before);assert.deepEqual(snapshot(evaluateShow(41)),before);
@@ -1361,7 +1391,7 @@ check('removed: no first-person view, identity overlay, instruction sheet, revea
   }
   assert.ok(!('sheetStep' in allocFrame())&&!('sheetStep' in evaluateShow(55)));
   assert.ok(score.every(c=>['beachFront','formationOblique'].includes(c.cameraPreset)));
-  assert.deepEqual(copy.views,['대형','해변']);
+  assert.equal('views' in copy,false);
   assert.equal(createRig().view,null);assert.equal(evaluateShow(0,allocFrame()).cameraPreset,'beachFront');
 });
 
@@ -1493,7 +1523,17 @@ check('URL: ?show picks the program on load, then ?t applies to that program; un
   assert.throws(()=>createProgramClock(deps));
   const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8'),at=main.indexOf('programFromSearch(window.location.search)');
   assert.ok(at>0&&at<main.indexOf('applyDebugTime(clock,window.location.search)'));
-  assert.ok(main.includes('evaluateShow(clock.program,clock.sec,buffers)'));
+  assert.ok(main.includes('evaluateShow(clock.program,previewSec??clock.sec,buffers)'));
+});
+check('first-screen preview: every program has a formed preview second inside its length with most drones lit; main uses it only before the first play or seek',()=>{
+  for(const program of programs) {
+    const sec=show.preview.sec[program.id];assert.ok(sec>0&&sec<program.durationSec,program.id);
+    const f=evaluateProgram(program,sec);let lit=0;for(const b of f.brightness)if(b>.3)lit++;
+    assert.ok(lit>300,program.id+' lit '+lit);
+  }
+  assert.ok(show.preview.dim>.5&&show.preview.dim<=1);
+  const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+  assert.ok(main.includes('if(!started&&(clock.playing||clock.sec>0)) {started=true;'));
 });
 check('modules take the program: only the program builders import show data or the countdown score',()=>{
   const allowed=['show/countdown.js','show/programs.js','data/show.js'];

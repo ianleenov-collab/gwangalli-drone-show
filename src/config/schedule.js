@@ -3,7 +3,7 @@
 export const KST_OFFSET = '+09:00';
 export const SESSION_MINUTES = 12; // the page states "1회 약 12분"
 export const PLACE = '광안리해변';
-export const NO_TIME_TEXT = '공지에 없음';
+export const NO_TIME_TEXT = '시각 미안내';
 export const schedule = Object.freeze([
   { date: '2026-12-05', times: ['19:00', '21:00'], title: '푸른 심해의 비밀 with 레이저쇼', place: PLACE },
   { date: '2026-12-12', times: ['19:00', '21:00'], title: '얼음왕국: 사라진 태양', place: PLACE },
@@ -72,6 +72,6 @@ export function nextShowCard(state, officialUrl) {
   if (state.kind === 'now') {
     return { text: `지금 공연 시간입니다 · ${show.place}`, linkText: '공연 정보 ↓', href: '#landing', external: false };
   }
-  const when = session ? show.times.slice(session.index).join('·') : `시각은 ${NO_TIME_TEXT}`;
+  const when = session ? show.times.slice(session.index).join('·') : NO_TIME_TEXT;
   return { text: `다음 공연 ${dateLabel(show.date)} ${when} 「${show.title}」`, linkText: '공연 정보 ↓', href: '#landing', external: false };
 }

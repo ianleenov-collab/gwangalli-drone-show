@@ -17,8 +17,8 @@ import { createGust } from './interaction/gust.js';
 import { createGustControl } from './interaction/tap-target.js';
 import { createWorld } from './scene/world.js';
 import { createDrones, createPointUniforms, updatePointUniforms } from './scene/drones.js';
-import { createTrails } from './scene/trails.js';
 import { createGustRing } from './scene/gust-ring.js';
+import { createOffscreenPause } from './time/offscreen-pause.js';
 import { createLasers } from './scene/lasers.js';
 import { createCamera } from './scene/camera.js';
 import { createRig, allocCameraPose } from './camera/rig.js';
@@ -53,7 +53,6 @@ function start() {
   const scene=new THREE.Scene(),shared=createPointUniforms(renderer);
   const world=createWorld(scene,shared),drones=createDrones(scene,shared,{reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches}),cam=createCamera();
   const lasers=createLasers(scene);
-  const trails=createTrails(scene,shared,drones.attributes,{reducedMotion:window.matchMedia('(prefers-reduced-motion: reduce)').matches});
   // ?show picks the program first, so ?t is read against its length.
   const clock=createClock({program:programFromSearch(window.location.search)}),buffers=allocFrame(),pose=allocCameraPose();
   applyDebugTime(clock,window.location.search);
@@ -67,10 +66,20 @@ function start() {
   const gust=createGust({count:show.counts.drones,reducedMotion:motion.matches}),ring=createGustRing(scene,{reducedMotion:motion.matches});
   const renderFrame={positions:new Float32Array(3*show.counts.drones),brightness:new Float32Array(show.counts.drones),scales:new Float32Array(show.counts.drones),colors:new Float32Array(3*show.counts.drones)};
   const gustControl=createGustControl({gust,canvas,camera:cam.camera,getFrame:()=>buffers,onChange:invalidate,onGust:t=>ring.spawn(t)});
-  if(import.meta.env.DEV) window.__dbg={gust,gustControl,clock,cam,getFrame:()=>buffers,canvas,scene,trails,ring,renderer,render};
-  motion.addEventListener('change',e=>{rig.setReducedMotion(e.matches);gust.setReducedMotion(e.matches);drones.setReducedMotion(e.matches);trails.setReducedMotion(e.matches);ring.setReducedMotion(e.matches);invalidate();});
-  clock.onJump(()=>{gust.reset();trails.reset();ring.reset();invalidate();});
+  // Keyboard wind: Enter or Space on the focused canvas taps the formation center as seen on screen.
+  const centerTap=new THREE.Vector3();
+  canvas.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ') return;
+    const c=buffers.program?.camera.center;if(!c) return;
+    e.preventDefault();centerTap.set(c[0],c[1],c[2]).project(cam.camera);
+    const r=canvas.getBoundingClientRect();
+    gustControl.tapAt(r.left+(centerTap.x+1)/2*r.width,r.top+(1-centerTap.y)/2*r.height);
+  });
+  if(import.meta.env.DEV) window.__dbg={gust,gustControl,clock,cam,getFrame:()=>buffers,canvas,scene,ring,renderer,render};
+  motion.addEventListener('change',e=>{rig.setReducedMotion(e.matches);gust.setReducedMotion(e.matches);drones.setReducedMotion(e.matches);ring.setReducedMotion(e.matches);invalidate();});
+  clock.onJump(()=>{gust.reset();ring.reset();invalidate();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){gust.reset();ring.reset();}});
+  $('#look-btn').hidden=!coarse; // a mouse already rotates by dragging; the button is touch-only
   const input=createStageInput({canvas,stage,section,button:$('#look-btn'),hint:$('#look-hint'),rig,onChange:invalidate,onTap:e=>gustControl.tapAt(e.clientX,e.clientY)});
   const title=createTitle(hero,$('#hero-line'),copy.hero.title);title.setProgram(programs.find(p=>p.id===clock.program.id)?.label);
   const nextShow=createNextShowCard($('#next-show'),{schedule,officialUrl:copyLanding.visit.linkHref});
@@ -81,16 +90,19 @@ function start() {
   // First-screen show buttons: pick a show and start it (the already shown one just starts playing).
   const heroShows=[...document.querySelectorAll('[data-hero-program]')];
   const syncHeroShows=()=>{for(const b of heroShows) b.setAttribute('aria-pressed',String(b.dataset.heroProgram===selection.programId));};
-  for(const b of heroShows) b.addEventListener('click',()=>{if(!selection.selectProgram(b.dataset.heroProgram)&&!clock.playing) clock.toggle();panel.update();invalidate();});
+  // The first-screen panel hides on play, so focus moves to the play button instead of vanishing with it.
+  for(const b of heroShows) b.addEventListener('click',()=>{if(!selection.selectProgram(b.dataset.heroProgram)&&!clock.playing) clock.toggle();panel.update();invalidate();$('#play-btn').focus({preventScroll:true});});
+  // Scrolling the stage fully out of view pauses the show; coming back resumes only a pause made here.
+  const offscreen=createOffscreenPause({clock,canResume:()=>!contextLost&&!document.hidden});
+  if(typeof IntersectionObserver!=='undefined') new IntersectionObserver(entries=>offscreen.onEntries(entries),{threshold:0}).observe(section);
   syncHeroShows();
-  selection.onProgramChange(()=>{title.setProgram(selection.program.label);gust.reset();trails.reset();ring.reset();syncHeroShows();panel.update();invalidate();});
+  selection.onProgramChange(()=>{title.setProgram(selection.program.label);gust.reset();ring.reset();syncHeroShows();panel.update();invalidate();});
   $('.hero-link').addEventListener('click',()=>input.release());
-  // Reserve actual panel height so the title never intersects the dock or the effects panel.
+  // Reserve actual dock height so the title never intersects the dock.
   const layout=new ResizeObserver(()=>{
     stage.style.setProperty('--dock-height',$('#dock').getBoundingClientRect().height+'px');
-    stage.style.setProperty('--effects-height',$('#effects-panel').getBoundingClientRect().height+'px');
   });
-  layout.observe($('#dock'));layout.observe($('#effects-panel'));
+  layout.observe($('#dock'));
   function resize() {
     const w=stage.clientWidth,h=stage.clientHeight||window.innerHeight;
     if(w===width&&h===height) return;
@@ -100,21 +112,32 @@ function start() {
   window.addEventListener('resize',resize);
   const observer=new ResizeObserver(resize);observer.observe(stage);
   canvas.addEventListener('webglcontextlost',e=>{
-    e.preventDefault();input.release();contextLost=true;clock.pause();
+    e.preventDefault();input.release();contextLost=true;offscreen.cancel();clock.pause();
     if(pending!==null) cancelAnimationFrame(pending);pending=null;failGl();
   });
+  // Until the first play or seek, the stage shows a formed preview scene instead of the drones resting on the sand.
+  let started=false;
   function render() {
     pending=null;
     if(contextLost) return;
-    const f=evaluateShow(clock.program,clock.sec,buffers);
+    if(!started&&(clock.playing||clock.sec>0)) {started=true;gust.reset();ring.reset();} // wind from the preview must not carry into playback
+    const previewSec=started?null:(show.preview.sec[clock.program.id]??null);
+    const f=evaluateShow(clock.program,previewSec??clock.sec,buffers);
+    if(previewSec!==null) for(let i=0;i<f.brightness.length;i++) f.brightness[i]*=show.preview.dim;
     rig.update(f,width/Math.max(1,height),pose);
     cam.apply(pose,width/Math.max(1,height));
+    // Preview only: shift the drawn view up (projection offset), so the formed scene clears the title panel.
+    const lift=previewSec===null?0:(height>width?show.preview.lift.portrait:show.preview.lift.landscape),view=cam.camera.view;
+    if(lift>0) {
+      const y=Math.round(height*lift);
+      if(!view?.enabled||view.offsetY!==y||view.fullWidth!==width||view.fullHeight!==height) cam.camera.setViewOffset(width,height,0,y,width,height);
+    } else if(view?.enabled) cam.camera.clearViewOffset();
     gust.advance(performance.now());gust.compose(f.positions,f.brightness,renderFrame.positions,renderFrame.brightness,f.scales,renderFrame.scales,f.colors,renderFrame.colors);
-    drones.update(f,panel.state.temperature,cam.camera,renderFrame);trails.update(f,renderFrame);world.update(cam.camera);
+    drones.update(f,panel.state.temperature,cam.camera,renderFrame);world.update(cam.camera);
     lasers.update(f,panel.state.laser);
     const ringOn=ring.update(performance.now());
     renderer.render(scene,cam.camera);
-    title.update(f,clock.playing);nextShow.update(clock.program,f.sec);panel.update();
+    title.update({sec:clock.sec},clock.playing);nextShow.update(clock.program,clock.sec);panel.update();
     if(clock.playing||rig.blending||gust.active()||ringOn) invalidate();
   }
   resize();

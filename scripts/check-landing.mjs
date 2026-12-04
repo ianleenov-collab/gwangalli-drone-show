@@ -49,7 +49,7 @@ check('12/31 with null time: upcoming, session null, until the end of that Korea
     const s = st(t); assert.equal(s.kind, 'upcoming'); assert.equal(s.show.date, '2026-12-31'); assert.equal(s.session, null);
   }
   const c = nextShowCard(st('2026-12-27T09:00:00'), 'x');
-  assert.ok(c.text.includes('12/31(목)') && c.text.includes('공지에 없음') && c.text.includes('2027 카운트다운'));
+  assert.ok(c.text.includes('12/31(목)') && c.text.includes('시각 미안내') && c.text.includes('2027 카운트다운'));
 });
 check('2027-01-01 -> after; card points to the official site', () => {
   const s = st('2027-01-01T00:00:00'); assert.equal(s.kind, 'after'); assert.equal(s.show, null);
@@ -147,7 +147,7 @@ check('table rows and card come from the same schedule data', () => {
   assert.deepEqual(copyLanding.program.rows, programRows(schedule));
   assert.equal(copyLanding.program.rows.length, schedule.length);
   assert.deepEqual(copyLanding.program.rows[0], ['12/5(토)', schedule[0].title, '19:00, 21:00']);
-  assert.deepEqual(copyLanding.program.rows[4], ['12/31(목)', '2027 카운트다운', '공지에 없음']);
+  assert.deepEqual(copyLanding.program.rows[4], ['12/31(목)', '2027 카운트다운', '시각 미안내']);
   for (const s of schedule) assert.ok(nextShowCard({ kind: 'upcoming', show: s, session: s.times ? { index: 0 } : null }).text.includes(s.title));
 });
 check('card visible in the last cue, the final 6 s and when ended, for both programs', () => {
