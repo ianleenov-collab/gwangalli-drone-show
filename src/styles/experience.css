@@ -12,9 +12,12 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
 .hero-lead { margin: 0 0 var(--space-1); font-size: var(--size-hero-lead); line-height: 1.6; word-break: keep-all; white-space: pre-line; }
 .next-show { position: absolute; z-index: 5; left: calc(var(--edge-x) - var(--pad-x)); bottom: calc(max(var(--edge-y), env(safe-area-inset-bottom)) + var(--dock-height) + var(--space-1)); box-sizing: border-box; max-width: min(34rem, calc(100% - 2 * var(--edge-x))); margin: 0; padding: .375rem var(--pad-x); font-size: var(--size-small); line-height: 1.5; color: var(--color-sub); background: var(--color-scrim); word-break: keep-all; }
 .next-show__link { color: var(--color-link); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.hero-shows { display: flex; gap: 2px; margin: var(--space-1) 0 .25rem; }
-#experience .hero-shows button { flex: 1 1 0; font-size: var(--size-hero-lead); background: var(--color-bg); box-shadow: inset 0 0 0 1px var(--color-line); }
-#experience .hero-shows button:hover { color: var(--color-led-warm); }
+.hero-shows { display: flex; gap: 8px; margin: var(--space-1) 0 .25rem; }
+#experience .hero-shows button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; font-size: var(--size-hero-lead); font-weight: 600; color: var(--color-bg); background: var(--color-led-warm); box-shadow: none; }
+#experience .hero-shows button[aria-pressed='true'] { color: var(--color-bg); box-shadow: none; }
+#experience .hero-shows button::before { content: "▶"; content: "▶" / ""; }
+#experience .hero-shows button:hover { text-decoration: underline; text-underline-offset: 3px; }
+#experience .hero-shows button:focus-visible { outline-offset: 3px; }
 .hero-link { display: inline-flex; align-items: center; min-height: var(--tap); pointer-events: auto; font-size: var(--size-small); color: var(--color-link); text-decoration: underline; text-underline-offset: 3px; }
 .hero { opacity: 1; visibility: visible; transition: opacity .5s ease, visibility .5s; }
 .hero.is-faded { opacity: 0; visibility: hidden; }
@@ -52,6 +55,10 @@ body { margin: 0; background: var(--color-bg); color: var(--color-text); font-fa
   #experience :is(.play-group, .stage-group) button { flex: 1 1 auto; }
   .btn-arrow { display: none; }
   .hero { max-width: calc(100% - 2 * var(--edge-x)); }
+}
+@media (min-width: 1280px) and (min-height: 500.01px) {
+  .hero { --size-hero-title: clamp(2.5rem, calc(.5rem + 2.5vw), 3.5rem); --size-hero-lead: clamp(1rem, calc(.625rem + .46875vw), 1.1875rem); max-width: min(clamp(34rem, calc(21rem + 16.25vw), 40.5rem), calc(100% - 2 * var(--edge-x))); }
+  #experience .hero-shows button { min-height: clamp(3rem, calc(2rem + 1.25vw), 3.5rem); font-size: clamp(1.0625rem, calc(.6875rem + .46875vw), 1.25rem); }
 }
 /* Low landscape screens (phones turned sideways): one row, so the dock covers less of the short stage. */
 @media (max-width: 1199.98px) and (min-width: 600px) and (max-height: 500px) {

@@ -220,6 +220,13 @@ check('hero: lead matches the requested text in both copy and fallback HTML', ()
   const css = readFileSync(new URL('../src/styles/experience.css', import.meta.url), 'utf8');
   assert.match(css, /\.hero-lead\s*\{[^}]*white-space: pre-line/);
 });
+check('hero: show buttons are filled with a decorative play mark; dock button rules stay unchanged', () => {
+  const css = readFileSync(new URL('../src/styles/experience.css', import.meta.url), 'utf8');
+  assert.match(css, /#experience \.hero-shows button[^{}]*\{[^}]*background: var\(--color-led-warm\)/);
+  assert.match(css, /#experience \.hero-shows button::before\s*\{\s*content: "▶";\s*content: "▶" \/ "";/);
+  assert.ok(css.includes("#experience button { pointer-events: auto; cursor: pointer; min-height: var(--tap); min-width: var(--tap); padding: 0 .625rem; font: inherit; font-size: var(--size-small); color: var(--color-text); background: var(--color-scrim); border: 0; border-radius: 0; white-space: nowrap; }"));
+  assert.ok(css.includes("#experience button[aria-pressed='true'] { color: var(--color-led-warm); box-shadow: inset 0 -2px var(--color-led-warm); }"));
+});
 check('hero: defensive tags, notes, keys and unused CSS are removed', () => {
   assert.equal('tag' in copy.hero, false);
   assert.equal('showNote' in copy.hero, false);
