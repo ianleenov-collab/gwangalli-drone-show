@@ -6,6 +6,28 @@
 - 내용: 드론 대형 체험(2027 카운트다운, 심해), 12월 공연 일정, 관람 정보
 - 제작 도구: Claude Code, Codex
 
+## 화면
+
+첫 화면(PC)
+
+![첫 화면](docs/screenshots/01_pc_first_screen.jpg)
+
+심해 쇼의 고래 대형
+
+![고래 대형](docs/screenshots/02_whale.jpg)
+
+물고기 떼가 고래로 바뀌는 과정
+
+![물고기 떼에서 고래로](docs/screenshots/03_fish_to_whale.jpg)
+
+화면을 눌렀을 때: 누르기 전 → 0.4초 → 1.5초 → 4초
+
+![바람](docs/screenshots/04_wind.jpg)
+
+휴대폰: 첫 화면, 재생 중, 12월 공연 일정
+
+![휴대폰 화면](docs/screenshots/05_phone.jpg)
+
 ## 실행
 
 ```
