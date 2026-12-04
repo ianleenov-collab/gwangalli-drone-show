@@ -265,7 +265,7 @@
 }
 
 @media (min-width: 768px) {
-  .landing__inner { max-width: none; }
+  .landing__inner { width: fit-content; max-width: 100%; }
   .landing__dl { gap: 16px 0; }
   .landing__dl-row { padding: 0 24px; border-right: 1px solid var(--color-line, #26304A); }
   .landing__dl-row:first-child { padding-left: 0; }
@@ -295,18 +295,19 @@
   }
 }
 
-/* PC: 두 표 아래 전체 폭 푸터, 안내 / 출처·오픈소스를 나란히 */
+/* PC: 내용 너비로 두 표를 나란히, 그 아래 푸터를 한 열로 */
 @media (min-width: 1100px) {
-  .landing__inner { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; column-gap: 40px; }
+  .landing__inner { display: grid; grid-template-columns: minmax(0, auto) minmax(0, auto); justify-content: start; align-items: start; column-gap: 64px; width: fit-content; max-width: 1200px; }
   /* 같은 위계의 두 묶음은 제목 높이를 맞춤 */
   .landing__inner > .landing__section,
   .landing__inner > .landing__section:first-child { min-width: 0; padding-top: 0; }
-  .landing__table { width: 100%; }
+  .landing__table th,
+  .landing__table td { padding-right: 40px; }
   .landing__dl { gap: 12px 24px; }
   .landing__dl-row,
   .landing__dl-row:first-child,
   .landing__dl-row:last-child { padding: 0; border-right: 0; }
-  .landing__footer { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 32px; }
+  .landing__footer { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
 @media (min-width: 560px) and (max-width: 1023px) {

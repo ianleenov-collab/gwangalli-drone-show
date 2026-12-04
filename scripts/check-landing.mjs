@@ -205,6 +205,13 @@ check('landing: both table notes are removed and the official visit link stays',
   assert.equal(copyLanding.visit.linkText, '광안리 M 드론라이트쇼 공식 누리집 ↗');
   assert.equal(copyLanding.visit.linkHref, 'https://www.gwangallimdrone.co.kr/');
 });
+check('landing: desktop tables keep content width and the inner has a width limit', () => {
+  const css = readFileSync(new URL('../src/landing/landing.css', import.meta.url), 'utf8');
+  const desktop = css.split('@media (min-width: 1100px) {')[1]?.split('@media')[0];
+  assert.ok(desktop);
+  assert.doesNotMatch(desktop, /\.landing__table\s*\{[^}]*width:\s*100%/);
+  assert.match(desktop, /\.landing__inner\s*\{[^}]*max-width:\s*1200px/);
+});
 check('hero: lead matches the requested text in both copy and fallback HTML', () => {
   const lead = '드론마다 자기 자리로 옮겨 가며 그림이 바뀝니다.\n화면을 누르면 바람이 불고, 밀린 드론은 제자리로 돌아옵니다.';
   assert.equal(copy.hero.lead, lead);
